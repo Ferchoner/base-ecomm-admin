@@ -72,6 +72,22 @@ describe('esquemas de catálogo', () => {
     expect(productSchema.safeParse({ ...base, categoryIds: ids.slice(0, 10) }).success).toBe(true)
   })
 
+  it('precio libre solo en un producto de la tienda física (ADR-0171)', () => {
+    const base = {
+      title: 'Artículo sin registrar',
+      description: '',
+      brandId: null,
+      categoryIds: [],
+    }
+    const result = productSchema.safeParse({ ...base, storeOnly: false, openPrice: true })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['openPrice'])
+    expect(productSchema.safeParse({ ...base, storeOnly: true, openPrice: true }).success).toBe(
+      true,
+    )
+    expect(productSchema.parse({ ...base, storeOnly: false }).openPrice).toBe(false)
+  })
+
   it('variante: medidas vacías son null, un decimal y nombres de opción distintos', () => {
     const base = {
       sku: 'CAM-01',

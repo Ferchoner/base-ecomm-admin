@@ -121,6 +121,46 @@ test('un conflicto de versión recarga el producto sin sobrescribir', async ({ p
   expect(api.products[0]!.title).toBe('Taza (editado)')
 })
 
+test('producto a precio libre: solo en la tienda física y se ve en el listado', async ({
+  page,
+}) => {
+  await mockAuthApi(page, staff(WRITER))
+  const api = await mockCatalogApi(page, {
+    products: [{ title: 'Artículo sin registrar' }, { title: 'Taza' }],
+  })
+  const id = api.products[0]!.id
+  await login(page)
+  await page.goto(`/catalogo/productos/${id}`)
+  await expect(page.getByLabel('Título')).toHaveValue('Artículo sin registrar')
+
+  // El precio libre solo se ofrece a un producto de la tienda física (ADR-0171).
+  const openPrice = page.getByRole('switch', { name: /precio libre/ })
+  await expect(openPrice).toHaveCount(0)
+  await page.getByRole('switch', { name: 'Solo en la tienda física (servicio)' }).click()
+  await openPrice.click()
+  await expect(page.getByText(/sale como “Artículo sin registrar”/)).toBeVisible()
+  const patch = () => api.calls.filter((c) => c.method === 'PATCH').at(-1)?.body
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect.poll(patch).toEqual({ storeOnly: true, openPrice: true, version: 1 })
+  expect(api.products[0]).toMatchObject({ storeOnly: true, openPrice: true })
+
+  // En el listado, la etiqueta y el filtro de precio libre.
+  await page.goto('/catalogo/productos')
+  await expect(page.getByText('Precio libre', { exact: true })).toHaveCount(1)
+  await page.getByRole('combobox', { name: 'Filtrar por canal de venta' }).click()
+  await page.getByRole('option', { name: 'A precio libre' }).click()
+  await expect(page.getByRole('link', { name: 'Taza' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Artículo sin registrar' })).toBeVisible()
+  await expect(page).toHaveURL(/storeOnly=open-price/)
+
+  // Dejar de ser solo de la tienda física quita también el precio libre, en la misma solicitud.
+  await page.goto(`/catalogo/productos/${id}`)
+  await page.getByRole('switch', { name: 'Solo en la tienda física (servicio)' }).click()
+  await expect(openPrice).toHaveCount(0)
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect.poll(patch).toEqual({ storeOnly: false, openPrice: false, version: 2 })
+})
+
 test('imágenes: subir, reordenar y eliminar', async ({ page }) => {
   await mockAuthApi(page, staff(WRITER))
   const api = await mockCatalogApi(page, { products: [{ title: 'Taza' }] })

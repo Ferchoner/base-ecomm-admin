@@ -33,16 +33,26 @@ export const categorySchema = z.object({
 })
 export type CategoryForm = z.input<typeof categorySchema>
 
-export const productSchema = z.object({
-  title: z.string().trim().min(1, 'Escribe un título.').max(200, 'Máximo 200 caracteres.'),
-  slug: optionalSlug(200),
-  description: z.string().max(10_000, 'Máximo 10 000 caracteres.'),
-  brandId: z.string().nullable(),
-  categoryIds: z.array(z.string()).max(10, 'Hasta 10 categorías.'),
-  storeOnly: z.boolean(),
-  /** Cada cuánto se cuenta (ADR-0173 de base-shop); sin clase cuenta como C. */
-  countClass: z.enum(['A', 'B', 'C']).nullable().default(null),
-})
+export const productSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Escribe un título.').max(200, 'Máximo 200 caracteres.'),
+    slug: optionalSlug(200),
+    description: z.string().max(10_000, 'Máximo 10 000 caracteres.'),
+    brandId: z.string().nullable(),
+    categoryIds: z.array(z.string()).max(10, 'Hasta 10 categorías.'),
+    storeOnly: z.boolean(),
+    /**
+     * Se vende a precio libre en la tienda física, como "Artículo sin registrar" (ADR-0171 de
+     * base-shop): solo un producto `storeOnly` (400 `openPriceStoreOnly`).
+     */
+    openPrice: z.boolean().default(false),
+    /** Cada cuánto se cuenta (ADR-0173 de base-shop); sin clase cuenta como C. */
+    countClass: z.enum(['A', 'B', 'C']).nullable().default(null),
+  })
+  .refine((p) => !p.openPrice || p.storeOnly, {
+    path: ['openPrice'],
+    message: 'Solo un producto que se vende únicamente en la tienda física va a precio libre.',
+  })
 export type ProductForm = z.input<typeof productSchema>
 
 /** Número opcional de un input: vacío es `null`. */

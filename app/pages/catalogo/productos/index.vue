@@ -26,6 +26,8 @@ const list = useListParams({
 })
 const filters = list.filters
 const NO_CLASS = 'none'
+/** En el filtro de canal, los productos de precio libre (`?openPrice=true`, ADR-0171). */
+const OPEN_PRICE = 'open-price'
 
 const search = ref(filters.value.q ?? '')
 const debouncedSearch = useDebounced(search)
@@ -60,7 +62,9 @@ const { data, isPending, error, refetch, isFetching } = useProducts(() => ({
   status: filters.value.status,
   brandId: filters.value.brandId,
   categoryId: filters.value.categoryId,
-  storeOnly: filters.value.storeOnly,
+  ...(filters.value.storeOnly === OPEN_PRICE
+    ? { openPrice: 'true' }
+    : { storeOnly: filters.value.storeOnly }),
   ...(filters.value.countClass === NO_CLASS
     ? { hasCountClass: 'false' }
     : { countClass: filters.value.countClass }),
@@ -103,9 +107,10 @@ function clearFilters() {
   list.resetFilters()
 }
 
-/** Filtro `storeOnly` del listado (API_SPEC §11.6, ADR-0165). */
+/** Filtro `storeOnly` del listado (API_SPEC §11.6, ADR-0165), más `openPrice` (ADR-0171). */
 const STORE_ONLY_OPTIONS = [
   { value: 'true', label: 'Solo en tienda física' },
+  { value: OPEN_PRICE, label: 'A precio libre' },
   { value: 'false', label: 'También en línea' },
 ]
 
@@ -283,6 +288,13 @@ function openRow(_: Event, row: TableRow<Product>) {
         </template>
         <template #storeVisibility-cell="{ row }">
           <StatusBadge :value="row.original.storeVisibility" :styles="STORE_VISIBILITY" />
+          <UBadge
+            v-if="row.original.openPrice"
+            color="info"
+            variant="subtle"
+            label="Precio libre"
+            class="ml-1"
+          />
         </template>
         <template #variants-cell="{ row }">{{ row.original.variants.length }}</template>
         <template #countClass-cell="{ row }">

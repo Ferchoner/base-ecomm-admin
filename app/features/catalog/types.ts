@@ -43,6 +43,7 @@ export interface ProductListParams {
   brandId?: string
   categoryId?: string
   storeOnly?: string
+  openPrice?: string
   countClass?: string
   hasCountClass?: string
   sort?: string

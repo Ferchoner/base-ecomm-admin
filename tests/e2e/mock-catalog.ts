@@ -37,6 +37,19 @@ function problem(
   })
 }
 
+/** 400 de precio libre sin `storeOnly` (API_SPEC §11.6, ADR-0171). */
+function openPriceStoreOnly(route: Route) {
+  return problem(route, 400, 'validation-error', 'Datos inválidos', {
+    errors: [
+      {
+        field: 'openPrice',
+        code: 'openPriceStoreOnly',
+        message: 'Solo un producto storeOnly se vende a precio libre',
+      },
+    ],
+  })
+}
+
 interface Brand {
   id: string
   name: string
@@ -79,6 +92,7 @@ interface Product {
   categoryIds: string[]
   status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
   storeOnly: boolean
+  openPrice: boolean
   countClass: 'A' | 'B' | 'C' | null
   variants: Variant[]
   images: Image[]
@@ -136,6 +150,7 @@ export async function mockCatalogApi(page: Page, seed: CatalogSeed = {}) {
     categoryIds: [],
     status: 'DRAFT',
     storeOnly: false,
+    openPrice: false,
     countClass: null,
     variants: [],
     images: [],
@@ -162,6 +177,7 @@ export async function mockCatalogApi(page: Page, seed: CatalogSeed = {}) {
     categories: p.categoryIds.map((id) => named(categories, id)).filter(Boolean),
     status: p.status,
     storeOnly: p.storeOnly,
+    openPrice: p.openPrice,
     countClass: p.countClass,
     storeVisibility: p.status === 'PUBLISHED' ? 'HIDDEN_NO_PRICE' : 'NOT_PUBLISHED',
     variants: p.variants.map((v) => ({
@@ -380,12 +396,23 @@ export async function mockCatalogApi(page: Page, seed: CatalogSeed = {}) {
               p.countClass === url.searchParams.get('countClass'),
           )
           .filter((p) => url.searchParams.get('hasCountClass') !== 'false' || p.countClass === null)
+          .filter(
+            (p) =>
+              !url.searchParams.get('storeOnly') ||
+              String(p.storeOnly) === url.searchParams.get('storeOnly'),
+          )
+          .filter(
+            (p) =>
+              !url.searchParams.get('openPrice') ||
+              String(p.openPrice) === url.searchParams.get('openPrice'),
+          )
         return json(route, 200, {
           ...page_(items, url),
           data: page_(items, url).data.map((p) => adminProduct(p, false)),
         })
       }
       if (seg.length === 1 && method === 'POST') {
+        if (body?.openPrice === true && body?.storeOnly !== true) return openPriceStoreOnly(route)
         const product: Product = {
           id: uuid(),
           title: String(body?.title),
@@ -395,6 +422,7 @@ export async function mockCatalogApi(page: Page, seed: CatalogSeed = {}) {
           categoryIds: (body?.categoryIds as string[]) ?? [],
           status: 'DRAFT',
           storeOnly: (body?.storeOnly as boolean) ?? false,
+          openPrice: (body?.openPrice as boolean) ?? false,
           countClass: (body?.countClass as Product['countClass']) ?? null,
           variants: [],
           images: [],
@@ -461,6 +489,10 @@ export async function mockCatalogApi(page: Page, seed: CatalogSeed = {}) {
         if (product.firstPublishedAt && 'slug' in body!)
           return problem(route, 409, 'field-locked', 'Campo fijo', { fields: ['slug'] })
         const { version: _v, ...changes } = body!
+        // Precio libre solo con `storeOnly` (API_SPEC §11.6, ADR-0171).
+        const storeOnly = (changes.storeOnly as boolean | undefined) ?? product.storeOnly
+        const openPrice = (changes.openPrice as boolean | undefined) ?? product.openPrice
+        if (openPrice && !storeOnly) return openPriceStoreOnly(route)
         Object.assign(product, changes)
         return bump()
       }

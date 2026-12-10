@@ -24,6 +24,7 @@ const FIELDS = [
   'brandId',
   'categoryIds',
   'storeOnly',
+  'openPrice',
   'countClass',
 ] as const
 const NO_CLASS = '__none__'
@@ -40,6 +41,7 @@ function initialState(p?: Product): ProductForm {
     brandId: p?.brand?.id ?? null,
     categoryIds: p?.categories.map((c) => c.id) ?? [],
     storeOnly: p?.storeOnly ?? false,
+    openPrice: p?.openPrice ?? false,
     countClass: p?.countClass ?? null,
   }
 }
@@ -67,6 +69,15 @@ watch(
 )
 const stale = computed(
   () => !!props.product && !!base.value && props.product.version !== base.value.version,
+)
+
+// Precio libre exige `storeOnly` (400 `openPriceStoreOnly`): al dejar de ser solo de la tienda física
+// deja también el precio libre, y los dos cambios van en la misma solicitud (API_SPEC §11.6).
+watch(
+  () => state.storeOnly,
+  (storeOnly) => {
+    if (!storeOnly) state.openPrice = false
+  },
 )
 
 const slugLocked = computed(() => !!props.product?.firstPublishedAt)
@@ -129,6 +140,7 @@ function changes(data: z.output<typeof productSchema>, p: Product) {
     ...(data.brandId !== (p.brand?.id ?? null) && { brandId: data.brandId }),
     ...(!sameCategories && { categoryIds: data.categoryIds }),
     ...(data.storeOnly !== p.storeOnly && { storeOnly: data.storeOnly }),
+    ...(data.openPrice !== (p.openPrice ?? false) && { openPrice: data.openPrice }),
     ...(data.countClass !== (p.countClass ?? null) && { countClass: data.countClass }),
   }
 }
@@ -157,6 +169,7 @@ async function onSubmit(event: FormSubmitEvent<z.output<typeof productSchema>>) 
         ...(data.brandId && { brandId: data.brandId }),
         categoryIds: data.categoryIds,
         storeOnly: data.storeOnly,
+        ...(data.openPrice && { openPrice: true }),
         ...(data.countClass && { countClass: data.countClass }),
       })
       notifySuccess(
@@ -264,6 +277,18 @@ async function onSubmit(event: FormSubmitEvent<z.output<typeof productSchema>>) 
       "
     >
       <USwitch v-model="state.storeOnly" label="Solo en la tienda física (servicio)" />
+    </UFormField>
+
+    <UFormField
+      v-if="state.storeOnly"
+      name="openPrice"
+      :help="
+        state.openPrice
+          ? 'En Vender en tienda sale como “Artículo sin registrar”: se escribe el precio con IVA y qué se vendió. No usa la lista de precios. Crea una variante por tipo de artículo y carga sus existencias con un número alto en cada local.'
+          : 'Se cobra al precio de la lista de precios.'
+      "
+    >
+      <USwitch v-model="state.openPrice" label="Se vende a precio libre (artículo sin registrar)" />
     </UFormField>
 
     <UFormField

@@ -3,6 +3,8 @@ import type { Page, Schemas } from '~/shared/api/types'
 export type AdminOrder = Schemas['AdminOrderDto']
 export type AdminOrderSummary = Schemas['AdminOrderSummaryDto']
 export type OrderPage = Page<AdminOrderSummary>
+/** Una línea cobrada a precio libre en la tienda física (`GET …/orders/open-price-lines`, ADR-0171). */
+export type OpenPriceLine = Schemas['OpenPriceLineDto']
 export type OrderLine = Schemas['AdminOrderLineDto']
 export type StatusHistoryEntry = Schemas['StatusHistoryEntryDto']
 export type CancelOrderInput = Schemas['CancelOrderDto']

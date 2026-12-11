@@ -26,6 +26,8 @@ import type {
   StoreProfile,
   OpenPriceProduct,
   OpenPriceVariant,
+  AdminOrderSummary,
+  OpenPriceLine,
 } from './types'
 import type { Page } from '~/shared/api/types'
 
@@ -373,6 +375,53 @@ export function useOpenPriceVariants(enabled: MaybeRefOrGetter<boolean>) {
     },
     enabled: computed(() => toValue(enabled)),
     staleTime: 5 * 60_000,
+  })
+}
+
+/** Páginas de líneas de precio libre que se leen como máximo para un listado (100 por página). */
+const OPEN_PRICE_NOTE_PAGES = 5
+
+/**
+ * Qué se vendió en las líneas de precio libre de las ventas de mostrador de una página del listado
+ * de pedidos, por pedido (D-109). El listado no trae líneas: se leen de
+ * `GET …/orders/open-price-lines` (`orders.read`, ADR-0171) en el rango de fechas de esas ventas, de
+ * 100 en 100 y hasta 500 líneas, y se quedan las de los pedidos de la página.
+ */
+export function useOpenPriceNotes(
+  orders: MaybeRefOrGetter<AdminOrderSummary[]>,
+  enabled: MaybeRefOrGetter<boolean>,
+) {
+  const api = useApi()
+  const store = computed(() => toValue(orders).filter((o) => o.channel === 'STORE'))
+  const range = computed(() => {
+    const dates = store.value.map((o) => o.placedAt).sort()
+    return dates.length ? { placedFrom: dates[0]!, placedTo: dates.at(-1)! } : null
+  })
+  const query = useQuery<OpenPriceLine[], ApiProblem>({
+    queryKey: computed(() => [QUERY_ROOT.orders, 'open-price-notes', range.value]),
+    queryFn: async ({ signal }) => {
+      const lines: OpenPriceLine[] = []
+      for (let page = 1; page <= OPEN_PRICE_NOTE_PAGES; page++) {
+        const result = await api<Page<OpenPriceLine>>(`${BASE}/open-price-lines`, {
+          query: { ...range.value, page, pageSize: 100 },
+          signal,
+        })
+        lines.push(...result.data)
+        if (page >= result.meta.totalPages) break
+      }
+      return lines
+    },
+    enabled: computed(() => toValue(enabled) && range.value !== null),
+    placeholderData: keepPreviousData,
+  })
+  return computed(() => {
+    const ids = new Set(store.value.map((o) => o.id))
+    const notes = new Map<string, string[]>()
+    for (const line of query.data.value ?? []) {
+      if (!ids.has(line.orderId)) continue
+      notes.set(line.orderId, [...(notes.get(line.orderId) ?? []), line.note])
+    }
+    return notes
   })
 }
 

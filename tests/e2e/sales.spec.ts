@@ -588,3 +588,43 @@ test('vender en tienda: sin orders.open-price no se ofrece el artículo sin regi
   await expect(page.getByLabel('Buscar productos')).toBeVisible()
   await expect(page.getByText('Artículo sin registrar:')).toHaveCount(0)
 })
+
+test('pedidos: la nota del artículo sin registrar se ve solo en pantallas grandes', async ({
+  page,
+}) => {
+  await mockAuthApi(page, staff(['orders.read']))
+  const api = await mockSalesApi(page, {
+    orders: [
+      { code: 'K7M4-Q9XA', status: 'PAID' },
+      {
+        code: 'S7T8-U9V0',
+        status: 'PAID',
+        store: { fulfillment: 'IN_STORE', anonymousBuyer: true },
+        lines: [
+          { sku: 'CAM-M', quantity: 1, unit: 59900 },
+          { sku: 'SR-JUEGO', quantity: 1, unit: 34950, note: 'Juego usado de carreras' },
+          { sku: 'SR-CABLE', quantity: 2, unit: 5000, note: 'Cable HDMI' },
+        ],
+      },
+    ],
+  })
+  await login(page)
+  await page.goto('/pedidos')
+  const row = page.getByRole('row', { name: /S7T8-U9V0/ })
+  await expect(row).toBeVisible()
+
+  const large = page.viewportSize()!.width >= 1024
+  const asked = () => api.calls.some((c) => c.path.endsWith('/open-price-lines'))
+  if (large) {
+    await expect(page.getByRole('columnheader', { name: 'Nota' })).toBeVisible()
+    await expect(row).toContainText('Juego usado de carreras · Cable HDMI')
+    const call = api.calls.find((c) => c.path.endsWith('/open-price-lines'))!
+    expect(call.query).toContain('placedFrom=2026-10-04T11')
+    expect(call.query).toContain('placedTo=2026-10-04T11')
+  } else {
+    // En una pantalla chica la columna no existe y la nota ni se pide a la API.
+    await expect(page.getByRole('columnheader', { name: 'Nota' })).toHaveCount(0)
+    await expect(page.getByText('Juego usado de carreras')).toHaveCount(0)
+    expect(asked()).toBe(false)
+  }
+})

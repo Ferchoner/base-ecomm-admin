@@ -67,7 +67,8 @@ export interface SalesOrderSeed {
   /** Pago: estado y reembolso pendiente. */
   payment?: { status: string; refund?: 'PENDING' | 'COMPLETED' }
   shipment?: { status: string; carrierName?: string; trackingNumber?: string }
-  lines?: Array<{ sku: string; quantity: number; unit: number }>
+  /** `note`: qué se vendió en una línea de precio libre (ADR-0171 de base-shop). */
+  lines?: Array<{ sku: string; quantity: number; unit: number; note?: string }>
   /** Orden colocada por el staff en la tienda física (ADR-0161). */
   store?: { fulfillment?: 'SHIPPING' | 'IN_STORE'; anonymousBuyer?: boolean; placedBy?: string }
 }
@@ -110,6 +111,7 @@ interface Line {
   productName: string
   quantity: number
   unit: number
+  note?: string
 }
 
 interface Order {
@@ -848,6 +850,7 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
         productName: l.productTitle,
         quantity: l.quantity,
         unit: l.unitPrice.amount,
+        ...(l.note && { note: l.note }),
       })),
       paidAt: null,
       cancelledAt: null,
@@ -915,6 +918,38 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
           total: { amount: data.reduce((n, s) => n + s.sales.amount, 0), currency: 'MXN' },
         },
       })
+    }
+    // Líneas de precio libre (API_SPEC §15.7, ADR-0171): todas las órdenes del mock son del mismo
+    // momento, así que basta comprobar que el rango lo incluye.
+    if (parts[0] === 'orders' && parts[1] === 'open-price-lines' && method === 'GET') {
+      const at = '2026-10-04T11:00:00.000Z'
+      const inRange =
+        (!q.get('placedFrom') || q.get('placedFrom')! <= at) &&
+        (!q.get('placedTo') || at <= q.get('placedTo')!)
+      const data = orders
+        .filter((o) => inRange && o.channel === 'STORE')
+        .flatMap((o) =>
+          o.lines
+            .filter((l) => l.note)
+            .map((l) => ({
+              orderId: o.id,
+              publicCode: o.publicCode,
+              orderNumber: o.orderNumber,
+              status: o.status,
+              warehouseId: o.warehouseId,
+              placedBy: o.placedBy,
+              placedAt: at,
+              lineNumber: l.lineNumber,
+              sku: l.sku,
+              productName: l.productName,
+              variantOptions: {},
+              unitPrice: money(l.unit),
+              quantity: l.quantity,
+              lineTotal: money(l.unit * l.quantity),
+              note: l.note,
+            })),
+        )
+      return json(route, 200, page1(data))
     }
     if (parts[0] === 'orders') {
       if (

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { TableColumn, TableRow } from '@nuxt/ui'
-import { useOrders } from '~/features/orders/api'
+import { useOpenPriceNotes, useOrders } from '~/features/orders/api'
 import { CHANNEL_OPTIONS, GUEST_OPTIONS, ORDER_SORT_OPTIONS } from '~/features/orders/status'
 import type { AdminOrderSummary } from '~/features/orders/types'
 import { useListParams } from '~/shared/api/use-list-params'
 import { useSessionStore } from '~/shared/auth/session.store'
+import { LARGE_SCREEN, useMediaQuery } from '~/shared/device/media-query'
 import {
   ORDER_CHANNEL,
   ORDER_STATUS,
@@ -85,15 +86,21 @@ function clearFilters() {
   list.resetFilters()
 }
 
-const columns: TableColumn<AdminOrderSummary>[] = [
+// Qué se vendió en los artículos sin registrar, solo en pantallas grandes (D-109): en una chica no
+// cabe, así que ni se pide a la API.
+const largeScreen = useMediaQuery(LARGE_SCREEN)
+const notes = useOpenPriceNotes(() => data.value?.data ?? [], largeScreen)
+
+const columns = computed<TableColumn<AdminOrderSummary>[]>(() => [
   { accessorKey: 'publicCode', header: 'Pedido' },
   { accessorKey: 'placedAt', header: 'Fecha' },
   { id: 'contact', header: 'Contacto' },
+  ...(largeScreen.value ? [{ id: 'note', header: 'Nota' }] : []),
   { accessorKey: 'status', header: 'Estado' },
   { id: 'payment', header: 'Pago' },
   { id: 'shipment', header: 'Envío' },
   { id: 'total', header: 'Total', meta: { class: { th: 'text-right', td: 'text-right' } } },
-]
+])
 
 function contact(o: AdminOrderSummary) {
   if (o.anonymizedAt) return 'Anonimizado'
@@ -252,6 +259,14 @@ function openRow(_: Event, row: TableRow<AdminOrderSummary>) {
           <div class="text-xs text-muted">
             {{ row.original.customerId ? 'Cliente' : 'Invitado' }}
           </div>
+        </template>
+        <template #note-cell="{ row }">
+          <span
+            v-if="notes.get(row.original.id)"
+            class="line-clamp-2 max-w-64 text-sm whitespace-normal"
+            :title="notes.get(row.original.id)!.join(' · ')"
+            >{{ notes.get(row.original.id)!.join(' · ') }}</span
+          >
         </template>
         <template #status-cell="{ row }">
           <StatusBadge :value="row.original.status" :styles="ORDER_STATUS" />

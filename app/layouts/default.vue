@@ -2,9 +2,11 @@
 import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 import { useSessionStore } from '~/shared/auth/session.store'
 import { visibleNavigation } from '~/shared/navigation'
+import { themeMenuItem } from '~/shared/ui/theme'
 
 const session = useSessionStore()
 const route = useRoute()
+const colorMode = useColorMode()
 
 const navItems = computed<NavigationMenuItem[][]>(() =>
   visibleNavigation(session.can).map((group) => [
@@ -23,6 +25,7 @@ const userMenu = computed<DropdownMenuItem[][]>(() => [
     { label: 'Mi cuenta', icon: 'i-lucide-circle-user', to: '/cuenta' },
     { label: 'Cambiar contraseña', icon: 'i-lucide-key-round', to: '/cambiar-contrasena' },
   ],
+  [themeMenuItem(colorMode.preference, (value) => (colorMode.preference = value))],
   [{ label: 'Cerrar sesión', icon: 'i-lucide-log-out', onSelect: () => logout() }],
 ])
 

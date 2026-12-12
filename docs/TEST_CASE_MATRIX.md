@@ -20,23 +20,23 @@ Leyenda de cobertura: ✓ probado · — no aplica · ○ pendiente (ver QA_REPO
 
 ## Por aspecto transversal
 
-| Aspecto                                  | Cobertura | Evidencia                                                                                      |
-| ---------------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
-| Renovación single-flight entre llamadas  | ✓         | `unit/shared/session.store.spec.ts`                                                            |
-| Renovación entre pestañas (Web Locks)    | ✓         | Manual contra la API real con tres pestañas (QA_REPORT.md); sin E2E con la API simulada        |
-| Cambios sin guardar ante una recarga     | ✓         | `ProductForm` en `unit/catalog/catalog.spec.ts`                                                |
-| Contra la API real                       | ✓         | Corrida manual del 2026-10-06 (QA_REPORT.md); reintento de eventos pendiente                   |
-| `version` en recursos versionados        | ✓         | Cuerpos verificados en `catalog`, `sales`, `identity` y `operations`                           |
-| Sin reintentos automáticos de mutaciones | ✓         | `mutations.retry: false`; `e2e/pwa.spec.ts` prueba que sin conexión no se envían al reconectar |
-| Enumeraciones desconocidas               | ✓         | `StatusBadge` en `unit/catalog/catalog.spec.ts`                                                |
-| Filtros, orden y página en la URL        | ✓         | `catalog`, `identity`, `operations` (URL verificada)                                           |
-| Paginación por página                    | ✓         | `ListPagination` en todos los listados                                                         |
-| Paginación por cursor                    | ✓         | Movimientos de stock y auditoría (`cursor=` verificado)                                        |
-| Estados de carga, vacío y error          | ✓         | `QueryState` en listados; vacíos verificados en `operations`, `identity`, `sales`              |
-| Responsive                               | ✓         | Todos los E2E en Desktop Chrome y Pixel 7                                                      |
-| Contraste y nombres accesibles           | ✓         | axe sin violaciones A/AA                                                                       |
-| Lector de pantalla real                  | ○         | Pendiente de revisión manual                                                                   |
-| Tema oscuro                              | ✓         | axe en las 19 pantallas con `colorScheme: 'dark'` (escritorio)                                 |
+| Aspecto                                  | Cobertura | Evidencia                                                                                                                                                                                |
+| ---------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Renovación single-flight entre llamadas  | ✓         | `unit/shared/session.store.spec.ts`                                                                                                                                                      |
+| Renovación entre pestañas (Web Locks)    | ✓         | Manual contra la API real con tres pestañas (QA_REPORT.md); sin E2E con la API simulada                                                                                                  |
+| Cambios sin guardar ante una recarga     | ✓         | `ProductForm` en `unit/catalog/catalog.spec.ts`                                                                                                                                          |
+| Contra la API real                       | ✓         | Corrida manual del 2026-10-06 (QA_REPORT.md); reintento de eventos pendiente                                                                                                             |
+| `version` en recursos versionados        | ✓         | Cuerpos verificados en `catalog`, `sales`, `identity` y `operations`                                                                                                                     |
+| Sin reintentos automáticos de mutaciones | ✓         | `mutations.retry: false`; `e2e/pwa.spec.ts` prueba que sin conexión no se envían al reconectar                                                                                           |
+| Enumeraciones desconocidas               | ✓         | `StatusBadge` en `unit/catalog/catalog.spec.ts`                                                                                                                                          |
+| Filtros, orden y página en la URL        | ✓         | `catalog`, `identity`, `operations` (URL verificada)                                                                                                                                     |
+| Paginación por página                    | ✓         | `ListPagination` en todos los listados                                                                                                                                                   |
+| Paginación por cursor                    | ✓         | Movimientos de stock y auditoría (`cursor=` verificado)                                                                                                                                  |
+| Estados de carga, vacío y error          | ✓         | `QueryState` en listados; vacíos verificados en `operations`, `identity`, `sales`                                                                                                        |
+| Responsive                               | ✓         | Todos los E2E en Desktop Chrome y Pixel 7                                                                                                                                                |
+| Contraste y nombres accesibles           | ✓         | axe sin violaciones A/AA                                                                                                                                                                 |
+| Lector de pantalla real                  | ○         | Pendiente de revisión manual                                                                                                                                                             |
+| Tema oscuro                              | ✓         | axe en las 19 pantallas con `colorScheme: 'dark'` (escritorio); `e2e/account.spec.ts`: elegir tema en Mi cuenta y en el menú, y que se recuerde al recargar; `unit/shared/theme.spec.ts` |
 
 ## API 1.4–1.7 (2026-10-17)
 

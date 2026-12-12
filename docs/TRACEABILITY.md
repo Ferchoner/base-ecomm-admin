@@ -198,3 +198,15 @@ Pruebas: `tests/unit/inventory/inventory.spec.ts`, `tests/e2e/pricing-inventory.
 | §15.7    | UC-ORD-18 `GET /v1/admin/orders/count-class-suggestions`            | Clases de conteo                                     | `useCountClassSuggestions`                                                     | DONE   |
 
 Pruebas: `tests/unit/inventory/counts.spec.ts`, `tests/e2e/counts.spec.ts` y `tests/e2e/a11y.spec.ts`.
+
+## API 1.13 (contrato de la rama `claude/project-thread-ayziio` de base-shop, `ca55bcb`, 2026-12-12)
+
+| API_SPEC | Caso de uso                                                        | Pantalla                           | Código                                                                              | Estado |
+| -------- | ------------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------- | ------ |
+| §25.13   | UC-WRK-07 `POST /v1/admin/work-orders/{workOrderId}/sales/payment` | Orden de trabajo                   | `CollectAndDeliverModal.vue`, `status.ts` (`deliveryPlan`)                          | DONE   |
+| §16.7    | UC-PAY-09 `POST /v1/admin/orders/{orderId}/partial-payments`       | Pedido                             | `PartialPaymentModal.vue`, `usePartialPayment`                                      | DONE   |
+| §15.7    | `refundDeposits` al cancelar una venta con abonos                  | Pedido                             | `CancelOrderModal.vue`                                                              | DONE   |
+| §8.9     | `payment.collections` y saldo                                      | Pedido, Pago, Ticket               | `status.ts` (`depositsOf`, `balanceOf`), `OrderPaymentPanel.vue`, `OrderTicket.vue` | DONE   |
+| §25.1    | `paidAmount` de las ventas de la orden de trabajo                  | Orden de trabajo, nota de servicio | `status.ts` (`saleBalance`), `WorkOrderSales.vue`, `ServiceNoteDocument.vue`        | DONE   |
+
+Pruebas: `tests/unit/sales/sales.spec.ts`, `tests/unit/work-orders/work-orders.spec.ts`, `tests/e2e/sales.spec.ts`, `tests/e2e/work-orders.spec.ts` y `tests/e2e/print.spec.ts`.

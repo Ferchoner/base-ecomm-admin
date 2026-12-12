@@ -14,7 +14,7 @@ import {
 } from '../api'
 import { collectSchema } from '../schemas'
 import type { CollectForm } from '../schemas'
-import { deliveryPlan } from '../status'
+import { deliveryPlan, saleBalance } from '../status'
 import type { WorkOrder } from '../types'
 
 /**
@@ -30,7 +30,8 @@ const session = useSessionStore()
 const canPay = computed(() => session.can('payments.manage'))
 const canHandOver = computed(() => session.can('orders.place'))
 const plan = computed(() => deliveryPlan(props.workOrder))
-const toPayTotal = computed(() => plan.value.toPay.reduce((t, s) => t + s.grandTotal.amount, 0))
+// Con abonos se cobra el saldo de cada venta (API_SPEC §25.13, §16.7).
+const toPayTotal = computed(() => plan.value.toPay.reduce((t, s) => t + saleBalance(s).amount, 0))
 const METHODS = Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label }))
 
 const state = reactive<CollectForm>({ reference: '', method: 'CASH', note: '', deliver: true })
@@ -179,7 +180,12 @@ async function onSubmit(event: FormSubmitEvent<CollectForm>) {
               class="flex items-center justify-between py-1.5"
             >
               <span class="font-mono">{{ sale.publicCode }}</span>
-              <span class="tabular-nums">{{ formatMoney(sale.grandTotal) }}</span>
+              <span class="tabular-nums">
+                <span v-if="sale.paidAmount.amount > 0" class="text-xs text-muted"
+                  >Abonado {{ formatMoney(sale.paidAmount) }} · saldo
+                </span>
+                {{ formatMoney(saleBalance(sale)) }}
+              </span>
             </li>
           </ul>
           <div class="flex items-center justify-between text-base font-semibold">

@@ -8,7 +8,7 @@ import { useConfirm } from '~/shared/ui/use-confirm'
 import { formatDateTime } from '~/shared/utils/dates'
 import { formatMoney } from '~/shared/utils/money'
 import { useLinkSale, useStoreSaleSearch, useUnlinkSale } from '../api'
-import { saleNotLinkableMessage } from '../status'
+import { saleBalance, saleNotLinkableMessage } from '../status'
 import type { LinkedSale, StoreSale, WorkOrder } from '../types'
 
 /**
@@ -168,7 +168,13 @@ const resultNote = (s: StoreSale) =>
           </div>
           <div class="text-xs text-muted">
             {{ formatDateTime(sale.placedAt) }} ·
-            {{ sale.paid ? `pagada ${formatDateTime(sale.paidAt)}` : 'sin pagar' }}
+            {{
+              sale.paid
+                ? `pagada ${formatDateTime(sale.paidAt)}`
+                : sale.paidAmount.amount > 0
+                  ? `abonado ${formatMoney(sale.paidAmount)}, saldo ${formatMoney(saleBalance(sale))}`
+                  : 'sin pagar'
+            }}
           </div>
         </div>
         <div class="flex items-center gap-2">

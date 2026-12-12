@@ -179,9 +179,10 @@ Gaps nuevos: G-22 a G-27. El técnico se elige de la lista de staff solo con `st
 - Contrato fijado a `main` de base-shop (`e8985fa`), con sus PR #151 (paso 0 y T-165) y #152 (T-166) fusionados; se vuelve a fijar al tag `v1.12.0` cuando se publique.
 - Calidad: lint, formato, tipos, 138 pruebas unitarias, build y 299 E2E en escritorio y móvil (35 se omiten a propósito: el tema oscuro solo en escritorio).
 
-## API 1.13, cobrar las órdenes de trabajo al entregar — en PR (2026-12-12)
+## API 1.13, cobrar las órdenes de trabajo al entregar y abonos — en PR (2026-12-12)
 
 - "Cobrar y entregar" en la orden de trabajo: cobra todas las ventas pendientes en un paso, entrega las ventas y marca la orden entregada (D-110).
 - Las ventas sin pagar de una orden de trabajo abierta ya no vencen (ADR-0174 de base-shop); el detalle lo avisa.
-- Contrato fijado a la rama `claude/project-thread-ayziio` de base-shop (`86d8323`, PR #158); se vuelve a fijar a `main` cuando se fusione.
-- Calidad: lint, formato, tipos, pruebas unitarias, build y E2E de órdenes de trabajo en escritorio y móvil.
+- Abonos en una venta de mostrador: "Registrar abono", "Cobrar el resto", saldo en el pedido, el pago, el ticket y la orden de trabajo, y devolver o conservar lo abonado al cancelar (D-111).
+- Contrato fijado a la rama `claude/project-thread-ayziio` de base-shop (`ca55bcb`, PR #158); se vuelve a fijar a `main` cuando se fusione.
+- Calidad: lint, formato, tipos, 147 pruebas unitarias, build y 317 E2E en escritorio y móvil (35 se omiten a propósito).

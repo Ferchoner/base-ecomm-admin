@@ -201,6 +201,8 @@ test('órdenes de trabajo: cobrar y entregar en un paso (§25.13)', async ({ pag
         status: o.status,
         channel: o.channel,
         total: o.lines.reduce((t, l) => t + l.unit * l.quantity, 0),
+        // La primera tiene un anticipo de $500.00 (API_SPEC §16.7).
+        deposits: o.publicCode === 'K7M4-Q9XA' ? 50000 : 0,
       })),
     paySales: (ids) => {
       for (const o of salesApi.orders.filter((x) => ids.includes(x.id))) {
@@ -220,6 +222,9 @@ test('órdenes de trabajo: cobrar y entregar en un paso (§25.13)', async ({ pag
   await expect(toPay.getByText('K7M4-Q9XA')).toBeVisible()
   await expect(toPay.getByText('X1Y2-Z3W4')).toBeVisible()
   await expect(toPay.getByText('P4Q5-R6S7')).toHaveCount(0)
+  // Con abonos se cobra el saldo: $698.00 de la primera y $1,198.00 de la segunda.
+  await expect(toPay.getByText('Abonado $500.00')).toBeVisible()
+  await expect(dialog.getByTestId('collect-total')).toHaveText('$1,896.00')
   await expect(dialog.getByLabel('Comprobante')).toHaveValue('OT-000123')
   await dialog.getByRole('button', { name: 'Cobrar y entregar' }).click()
 

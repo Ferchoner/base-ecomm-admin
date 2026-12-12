@@ -48,6 +48,8 @@ export interface LinkableSale {
   status: string
   channel: 'ONLINE' | 'STORE'
   total: number
+  /** Lo abonado mientras espera su pago (API_SPEC §16.7). */
+  deposits?: number
 }
 
 export interface WorkOrderSeed {
@@ -161,19 +163,22 @@ export async function mockWorkOrdersApi(page: Page, options: Options = {}) {
         status: s.status,
         paid,
         grandTotal: money(s.total),
+        paidAmount: money(paid ? s.total : s.status === 'PENDING_PAYMENT' ? (s.deposits ?? 0) : 0),
         placedAt: '2026-10-15T16:05:00.000Z',
         paidAt: paid ? '2026-10-15T16:06:00.000Z' : null,
         linkedBy: ME,
         linkedAt: l.linkedAt,
       }
     })
-    const sum = (f: (s: (typeof linked)[number]) => boolean) =>
-      money(linked.filter(f).reduce((t, s) => t + s.grandTotal.amount, 0))
     return {
       ...rest,
       sales: linked,
-      paidTotal: sum((s) => s.paid),
-      unpaidTotal: sum((s) => !s.paid && !NOT_LINKABLE.includes(s.status)),
+      paidTotal: money(linked.reduce((t, s) => t + s.paidAmount.amount, 0)),
+      unpaidTotal: money(
+        linked
+          .filter((s) => !s.paid && !NOT_LINKABLE.includes(s.status))
+          .reduce((t, s) => t + s.grandTotal.amount - s.paidAmount.amount, 0),
+      ),
     }
   }
   const summary = (w: WorkOrder) => ({

@@ -11,6 +11,7 @@ import {
 import {
   deliveryPlan,
   equipmentLabel,
+  saleBalance,
   folioNumber,
   isClosed,
   nextStatuses,
@@ -135,10 +136,18 @@ describe('cobrar y entregar (API_SPEC §25.13)', () => {
     status: status as WorkOrder['sales'][number]['status'],
     paid: status !== 'PENDING_PAYMENT',
     grandTotal: money(35000),
+    paidAmount: money(status === 'PENDING_PAYMENT' ? 0 : 35000),
     placedAt: '2026-10-15T16:05:00.000Z',
     paidAt: null,
     linkedBy: 's-1',
     linkedAt: '2026-10-15T16:07:00.000Z',
+  })
+
+  it('con abonos se cobra el saldo de cada venta (API_SPEC §16.7)', () => {
+    expect(saleBalance({ grandTotal: money(35000), paidAmount: money(10000) })).toEqual(
+      money(25000),
+    )
+    expect(saleBalance(sale('a', 'PENDING_PAYMENT'))).toEqual(money(35000))
   })
 
   it('cobra las pendientes y entrega las pagadas; lo vencido o ya entregado no se toca', () => {

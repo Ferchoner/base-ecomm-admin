@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { addressFieldsSchema, checkAddress, toAddressInput } from '~/shared/address/address-form'
-import { PESOS_PATTERN, pesosTextToCents } from '~/shared/utils/money'
+import { PESOS_PATTERN, formatMoney, pesosTextToCents } from '~/shared/utils/money'
 import type { StaffOrderInput } from './types'
 
 const optionalNote = z.string().trim().max(500, 'Máximo 500 caracteres.')
@@ -9,6 +9,8 @@ const optionalNote = z.string().trim().max(500, 'Máximo 500 caracteres.')
 export const cancelSchema = z.object({
   reason: z.string().trim().min(1, 'Escribe el motivo.').max(500, 'Máximo 500 caracteres.'),
   restock: z.boolean(),
+  /** Solo con abonos (API_SPEC §15.7, ADR-0174 de base-shop): devolverlos o conservarlos. */
+  deposits: z.enum(['refund', 'keep']).optional(),
 })
 export type CancelForm = z.infer<typeof cancelSchema>
 
@@ -26,6 +28,25 @@ export const manualCaptureSchema = z.object({
   note: optionalNote,
 })
 export type ManualCaptureForm = z.infer<typeof manualCaptureSchema>
+
+/**
+ * `POST …/partial-payments` (API_SPEC §16.7): pesos de un centavo al saldo, comprobante de 1 a 100,
+ * cómo se cobró y nota hasta 500. La API vuelve a revisar el saldo.
+ */
+export function partialPaymentSchema(balanceCents: number) {
+  return manualCaptureSchema.extend({
+    amount: z
+      .string()
+      .trim()
+      .regex(PESOS_PATTERN, 'Escribe el monto en pesos, con hasta 2 decimales.')
+      .refine((text) => pesosTextToCents(text) >= 1, 'Debe ser mayor que cero.')
+      .refine(
+        (text) => pesosTextToCents(text) <= balanceCents,
+        `No puede pasar del saldo: ${formatMoney({ amount: balanceCents, currency: 'MXN' })}.`,
+      ),
+  })
+}
+export type PartialPaymentForm = z.infer<ReturnType<typeof partialPaymentSchema>>
 
 /** `POST …/blocked-data` (API_SPEC §15.7): motivo de 1 a 500, sin datos personales. */
 export const blockedDataSchema = z.object({

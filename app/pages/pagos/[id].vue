@@ -81,6 +81,7 @@ const offerRefund = computed(
               >
                 <StatusBadge :value="a.status" :styles="PAYMENT_STATUS" />
                 <span class="text-muted">{{ formatDateTime(a.createdAt) }}</span>
+                <span v-if="a.amount" class="font-medium">{{ formatMoney(a.amount) }}</span>
                 <span v-if="a.providerReference">Comprobante: {{ a.providerReference }}</span>
                 <span v-if="a.method">{{ PAYMENT_METHOD[a.method] ?? a.method }}</span>
                 <span v-if="a.failureCode" class="text-error">{{ a.failureCode }}</span>

@@ -628,3 +628,113 @@ test('pedidos: la nota del artículo sin registrar se ve solo en pantallas grand
     expect(asked()).toBe(false)
   }
 })
+
+test('pedidos: abonos a una venta de mostrador, el saldo y el abono que la cobra (§16.7)', async ({
+  page,
+}) => {
+  await mockAuthApi(page, staff(ALL))
+  const api = await mockSalesApi(page, {
+    orders: [
+      {
+        code: 'K7M4-Q9XA',
+        status: 'PENDING_PAYMENT',
+        store: { fulfillment: 'IN_STORE' },
+        lines: [{ sku: 'REP-1', quantity: 1, unit: 35000 }],
+      },
+    ],
+  })
+  await login(page)
+  await page.goto(`/pedidos/${api.orders[0]!.id}`)
+
+  await page.getByRole('button', { name: 'Registrar abono' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('$350.00').first()).toBeVisible()
+  await dialog.getByLabel('Monto del abono').fill('400')
+  await dialog.getByLabel('Comprobante').fill('Ticket 1')
+  await dialog.getByRole('button', { name: 'Registrar abono' }).click()
+  await expect(dialog.getByText('No puede pasar del saldo: $350.00.')).toBeVisible()
+  expect(api.calls.some((c) => c.path.endsWith('/partial-payments'))).toBe(false)
+  await dialog.getByLabel('Monto del abono').fill('100')
+  await expect(dialog.getByText('Quedan $250.00')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Registrar abono' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Queda por cobrar $250.00.', { exact: true })).toBeVisible()
+  const first = api.calls.find((c) => c.path.endsWith('/partial-payments'))
+  expect(first?.body).toEqual({ amount: 10000, reference: 'Ticket 1', method: 'CASH' })
+  expect(first?.headers['idempotency-key']).toBeTruthy()
+
+  // El pago sigue pendiente con lo abonado y el saldo.
+  const payment = page.getByRole('list', { name: 'Cobros del pago' })
+  await expect(payment).toContainText('$100.00')
+  await expect(page.getByText('Abonado', { exact: true })).toBeVisible()
+  await expect(page.getByText('$250.00', { exact: true })).toBeVisible()
+
+  // El resto se cobra con "Cobrar el resto", por el saldo.
+  await page.getByRole('button', { name: 'Cobrar el resto' }).click()
+  await expect(dialog.getByText('Se registra el cobro del saldo: $250.00.')).toBeVisible()
+  await dialog.getByLabel('Comprobante').fill('Ticket 2')
+  await dialog.getByRole('button', { name: 'Registrar pago' }).click()
+  await expect(dialog).toBeHidden()
+  const header = page.locator('header').filter({ hasText: 'Pedido K7M4-Q9XA' })
+  await expect(header.getByText('Pagado', { exact: true })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('button', { name: 'Registrar abono' })).toHaveCount(0)
+})
+
+test('pedidos: al cancelar una venta con abonos se elige devolverlos o conservarlos', async ({
+  page,
+}) => {
+  await mockAuthApi(page, staff(ALL))
+  const api = await mockSalesApi(page, {
+    orders: [
+      {
+        code: 'K7M4-Q9XA',
+        status: 'PENDING_PAYMENT',
+        store: { fulfillment: 'IN_STORE' },
+        lines: [{ sku: 'REP-1', quantity: 1, unit: 35000 }],
+        payment: { status: 'PENDING', deposits: [10000] },
+      },
+    ],
+  })
+  await login(page)
+  await page.goto(`/pedidos/${api.orders[0]!.id}`)
+  await page.getByRole('button', { name: 'Cancelar pedido' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('La venta tiene $100.00 abonados')).toBeVisible()
+  await dialog.getByLabel('Motivo').fill('Ya no lo quiso')
+  await dialog.getByRole('button', { name: 'Cancelar pedido' }).click()
+  await expect(dialog.getByText('Elige si se devuelve lo abonado.')).toBeVisible()
+  expect(api.calls.some((c) => c.path.endsWith('/cancel'))).toBe(false)
+
+  await dialog.getByLabel('Devolver lo abonado').check()
+  await dialog.getByRole('button', { name: 'Cancelar pedido' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(
+    page.getByText('Se inició el reembolso de lo abonado.', { exact: true }),
+  ).toBeVisible()
+  expect(api.calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({
+    reason: 'Ya no lo quiso',
+    version: 3,
+    refundDeposits: true,
+  })
+})
+
+test('pedidos: sin payments.manage no se decide sobre los abonos al cancelar', async ({ page }) => {
+  await mockAuthApi(page, staff(['orders.read', 'orders.manage']))
+  const api = await mockSalesApi(page, {
+    orders: [
+      {
+        code: 'K7M4-Q9XA',
+        status: 'PENDING_PAYMENT',
+        store: { fulfillment: 'IN_STORE' },
+        payment: { status: 'PENDING', deposits: [10000] },
+      },
+    ],
+  })
+  await login(page)
+  await page.goto(`/pedidos/${api.orders[0]!.id}`)
+  await expect(page.getByRole('button', { name: 'Registrar abono' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cancelar pedido' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('La venta tiene abonos')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancelar pedido' })).toBeDisabled()
+})

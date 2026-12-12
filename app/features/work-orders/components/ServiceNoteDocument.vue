@@ -85,7 +85,16 @@ const hidden = computed(() => !!(w.value.blockedAt || w.value.anonymizedAt))
     >
       <p class="font-bold">Ventas</p>
       <p v-for="s in w.sales" :key="s.orderId" class="flex justify-between gap-2">
-        <span>{{ s.publicCode }} · {{ s.paid ? 'pagada' : 'por cobrar' }}</span>
+        <span
+          >{{ s.publicCode }} ·
+          {{
+            s.paid
+              ? 'pagada'
+              : s.paidAmount.amount > 0
+                ? `abonado ${formatMoney(s.paidAmount)}`
+                : 'por cobrar'
+          }}</span
+        >
         <span>{{ formatMoney(s.grandTotal) }}</span>
       </p>
       <dl :class="['mt-1 grid grid-cols-[1fr_auto] gap-x-3', !narrow && 'ml-auto w-72']">

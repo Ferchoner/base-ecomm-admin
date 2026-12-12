@@ -1,14 +1,14 @@
 # API_SOURCE_OF_TRUTH
 
-Fuente de verdad del backend para el backoffice. Fecha de lectura: 2026-10-05; actualizada el 2026-10-06 a `ff10406`, el 2026-10-17 a `7af0f1d` (v1.7.0), el 2026-11-08 a `3af8641` (API 1.10, en `main`) y el mismo día a `a57d27c` (API 1.11, en `main`) y a `e8985fa` (API 1.12, en `main`); el 2026-12-12 a `86d8323` y luego a `ca55bcb` (API 1.13, rama `claude/project-thread-ayziio`, PR #158).
+Fuente de verdad del backend para el backoffice. Fecha de lectura: 2026-10-05; actualizada el 2026-10-06 a `ff10406`, el 2026-10-17 a `7af0f1d` (v1.7.0), el 2026-11-08 a `3af8641` (API 1.10, en `main`) y el mismo día a `a57d27c` (API 1.11, en `main`) y a `e8985fa` (API 1.12, en `main`); el 2026-12-12 a `86d8323` y `ca55bcb` (rama `claude/project-thread-ayziio`, PR #158) y, al fusionarse, a `2f74813` (API 1.13, en `main`).
 
 ## Fuentes localizadas
 
 | Prioridad | Fuente                                | Ubicación                                                                                        | Versión fijada                |
 | --------- | ------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
-| 1         | Documentación oficial de la API       | `docs/API_SPEC.md` del repo `Ferchoner/base-shop` (estado: aprobado, ADR-0071)                   | commit `ca55bcb` (2026-12-12) |
-| 2         | OpenAPI 3.0 generado desde NestJS     | `docs/openapi/v1.json` del mismo repo (175 operaciones, 240 esquemas)                            | commit `ca55bcb`              |
-| —         | Contexto complementario (no contrato) | `docs/BUSINESS_RULES.md`, `REQUIREMENTS.md`, `SECURITY.md`, `DECISIONS.md` (ADRs) del mismo repo | commit `ca55bcb`              |
+| 1         | Documentación oficial de la API       | `docs/API_SPEC.md` del repo `Ferchoner/base-shop` (estado: aprobado, ADR-0071)                   | commit `2f74813` (2026-12-12) |
+| 2         | OpenAPI 3.0 generado desde NestJS     | `docs/openapi/v1.json` del mismo repo (175 operaciones, 240 esquemas)                            | commit `2f74813`              |
+| —         | Contexto complementario (no contrato) | `docs/BUSINESS_RULES.md`, `REQUIREMENTS.md`, `SECURITY.md`, `DECISIONS.md` (ADRs) del mismo repo | commit `2f74813`              |
 
 La carpeta de contexto "docs" del proyecto solo contiene los prompts de gobierno (00–08); no contiene documentación de API. La documentación se encontró en el repositorio del backend.
 
@@ -16,7 +16,7 @@ Relación entre fuentes: `API_SPEC.md` declara que el OpenAPI versionado debe co
 
 ## Cambios desde `e8985fa` (2026-12-12)
 
-Copia de `openapi/v1.json` tomada de la rama `claude/project-thread-ayziio` de base-shop en `ca55bcb` (PR #158, sin fusionar); se vuelve a fijar a `main` cuando se fusione. Sin operaciones eliminadas ni campos quitados.
+Copia de `openapi/v1.json` tomada de `main` de base-shop en `2f74813` (2026-12-12), con el PR #158 fusionado; es la misma que la de su rama en `ca55bcb`. Se vuelve a fijar al tag `v1.13.0` cuando se publique. Sin operaciones eliminadas ni campos quitados.
 
 - **1.13 (ADR-0174), cobrar al entregar:** `POST /v1/admin/work-orders/{workOrderId}/sales/payment` (`work-orders.manage` y `payments.manage`, esquema `PayWorkOrderSalesDto`: `reference`, `method`, `note`, `version`), que cobra todas las ventas pendientes de la orden de trabajo o ninguna; `heldAt` en `AdminOrder` y en su resumen, con `paymentDueAt` en `null` mientras la venta está apartada por una orden de trabajo abierta.
 - **1.13 (ADR-0174), abonos:** `POST /v1/admin/orders/{orderId}/partial-payments` (`payments.manage`, `Idempotency-Key`, esquema `PartialPaymentDto`: `amount` en centavos, `reference`, `method`, `note`), solo para ventas `IN_STORE` en `PENDING_PAYMENT`, hasta el saldo; `payment.collections` (`amount`, `method`, `reference`, `collectedAt`) en `AdminOrder`; `amount` en los intentos de pago; `paidAmount` en las ventas de la orden de trabajo, que ahora cuentan lo abonado en `paidTotal` y el saldo en `unpaidTotal`; `refundDeposits` en `CancelOrderDto`, obligatorio si la venta tiene abonos y solo con `payments.manage`.

@@ -199,7 +199,7 @@ Pruebas: `tests/unit/inventory/inventory.spec.ts`, `tests/e2e/pricing-inventory.
 
 Pruebas: `tests/unit/inventory/counts.spec.ts`, `tests/e2e/counts.spec.ts` y `tests/e2e/a11y.spec.ts`.
 
-## API 1.13 (contrato de la rama `claude/project-thread-ayziio` de base-shop, `ca55bcb`, 2026-12-12)
+## API 1.13 (contrato de `main` de base-shop, `2f74813`, 2026-12-12)
 
 | API_SPEC | Caso de uso                                                        | Pantalla                           | Código                                                                              | Estado |
 | -------- | ------------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------- | ------ |

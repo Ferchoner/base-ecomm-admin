@@ -184,5 +184,5 @@ Gaps nuevos: G-22 a G-27. El técnico se elige de la lista de staff solo con `st
 - "Cobrar y entregar" en la orden de trabajo: cobra todas las ventas pendientes en un paso, entrega las ventas y marca la orden entregada (D-110).
 - Las ventas sin pagar de una orden de trabajo abierta ya no vencen (ADR-0174 de base-shop); el detalle lo avisa.
 - Abonos en una venta de mostrador: "Registrar abono", "Cobrar el resto", saldo en el pedido, el pago, el ticket y la orden de trabajo, y devolver o conservar lo abonado al cancelar (D-111).
-- Contrato fijado a la rama `claude/project-thread-ayziio` de base-shop (`ca55bcb`, PR #158); se vuelve a fijar a `main` cuando se fusione.
+- Contrato fijado a `main` de base-shop (`2f74813`), con el PR #158 fusionado; se vuelve a fijar al tag `v1.13.0` cuando se publique.
 - Calidad: lint, formato, tipos, 147 pruebas unitarias, build y 317 E2E en escritorio y móvil (35 se omiten a propósito).

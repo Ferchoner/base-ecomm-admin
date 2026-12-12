@@ -8,7 +8,9 @@ import type {
   BlockedWorkOrderData,
   ChangeWorkOrderStatusInput,
   CustomerOption,
+  PayWorkOrderSalesInput,
   ReceiveWorkOrderInput,
+  SaleDetail,
   ServiceNote,
   StaffUser,
   StoreSale,
@@ -46,6 +48,18 @@ export function useWorkOrder(id: MaybeRefOrGetter<string>) {
   })
 }
 
+/** Vuelve a leer la orden de trabajo, sin cache, para seguir lo que cambia en segundo plano (§2.5). */
+export function useReloadWorkOrder(id: MaybeRefOrGetter<string>) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return () =>
+    qc.fetchQuery<WorkOrder>({
+      queryKey: workOrderKeys.detail(toValue(id)),
+      queryFn: ({ signal }) => api<WorkOrder>(`${BASE}/${toValue(id)}`, { signal }),
+      staleTime: 0,
+    })
+}
+
 /** Datos de la nota de servicio: la orden, la tienda y las condiciones (§25.9). */
 export function useServiceNote(id: MaybeRefOrGetter<string>) {
   const api = useApi()
@@ -56,11 +70,12 @@ export function useServiceNote(id: MaybeRefOrGetter<string>) {
   })
 }
 
-function useWorkOrderMutation<V>(fn: (vars: V) => Promise<WorkOrder>) {
+function useWorkOrderMutation<V>(fn: (vars: V) => Promise<WorkOrder>, after?: () => void) {
   const qc = useQueryClient()
   return useMutation<WorkOrder, ApiProblem, V>({
     mutationFn: fn,
     onSuccess: (w) => {
+      after?.()
       qc.setQueryData(workOrderKeys.detail(w.id), w)
       void qc.invalidateQueries({ queryKey: workOrderKeys.note(w.id) })
       return qc.invalidateQueries({ queryKey: [...workOrderKeys.all, 'list'] })
@@ -117,6 +132,45 @@ export function useUnlinkSale(id: MaybeRefOrGetter<string>) {
       query: { version },
     }),
   )
+}
+
+/**
+ * Cobrar todas las ventas pendientes de la orden de trabajo, o ninguna (§25.13, ADR-0174). Cada venta
+ * pasa a pagada en segundo plano (§2.5): quien llama vuelve a leer la orden hasta verlas pagadas.
+ */
+export function usePayWorkOrderSales(id: MaybeRefOrGetter<string>) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useWorkOrderMutation(
+    (input: PayWorkOrderSalesInput) =>
+      api<WorkOrder>(`${BASE}/${toValue(id)}/sales/payment`, {
+        method: 'POST',
+        body: { ...input },
+      }),
+    () => {
+      void qc.invalidateQueries({ queryKey: [QUERY_ROOT.orders] })
+      void qc.invalidateQueries({ queryKey: [QUERY_ROOT.payments] })
+    },
+  )
+}
+
+/**
+ * Entregar en la tienda una venta pagada (§15.7, `hand-over`, `orders.place`). Lee la venta para
+ * enviar su versión: la orden de trabajo no la trae. Nunca se reintenta sola.
+ */
+export function useHandOverSale() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<SaleDetail, ApiProblem, string>({
+    mutationFn: async (orderId) => {
+      const sale = await api<SaleDetail>(`/v1/admin/orders/${orderId}`)
+      return api<SaleDetail>(`/v1/admin/orders/${orderId}/hand-over`, {
+        method: 'POST',
+        body: { version: sale.version },
+      })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [QUERY_ROOT.orders] }),
+  })
 }
 
 /** Datos bloqueados (§25.11): se auditan con el motivo y no se guardan en la cache. */

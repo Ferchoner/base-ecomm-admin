@@ -182,6 +182,57 @@ test('órdenes de trabajo: nueva venta desde la orden, ligarla, otra por código
   expect(unlink.query).toBe('?version=3')
 })
 
+test('órdenes de trabajo: cobrar y entregar en un paso (§25.13)', async ({ page }) => {
+  await mockAuthApi(page, staff([...SELLER, 'payments.manage']))
+  const salesApi = await mockSalesApi(page, {
+    orders: [
+      { code: 'K7M4-Q9XA', status: 'PENDING_PAYMENT', store: { fulfillment: 'IN_STORE' } },
+      { code: 'X1Y2-Z3W4', status: 'PENDING_PAYMENT', store: { fulfillment: 'IN_STORE' } },
+      { code: 'P4Q5-R6S7', status: 'PAID', store: { fulfillment: 'IN_STORE' } },
+    ],
+  })
+  const api = await mockWorkOrdersApi(page, {
+    workOrders: [{ folio: 123, status: 'READY', links: salesApi.orders.map((o) => o.id) }],
+    sales: () =>
+      salesApi.orders.map((o) => ({
+        id: o.id,
+        publicCode: o.publicCode,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        channel: o.channel,
+        total: o.lines.reduce((t, l) => t + l.unit * l.quantity, 0),
+      })),
+    paySales: (ids) => {
+      for (const o of salesApi.orders.filter((x) => ids.includes(x.id))) {
+        o.status = 'PAID'
+        o.paidAt = '2026-10-16T16:00:00.000Z'
+        o.version += 1
+      }
+    },
+  })
+  await login(page)
+  await page.goto('/ordenes-trabajo')
+  await page.getByRole('link', { name: 'OT-000123' }).click()
+
+  await page.getByRole('button', { name: 'Cobrar y entregar' }).click()
+  const dialog = page.getByRole('dialog')
+  const toPay = dialog.getByRole('list', { name: 'Ventas por cobrar' })
+  await expect(toPay.getByText('K7M4-Q9XA')).toBeVisible()
+  await expect(toPay.getByText('X1Y2-Z3W4')).toBeVisible()
+  await expect(toPay.getByText('P4Q5-R6S7')).toHaveCount(0)
+  await expect(dialog.getByLabel('Comprobante')).toHaveValue('OT-000123')
+  await dialog.getByRole('button', { name: 'Cobrar y entregar' }).click()
+
+  await expect(page.getByText('Orden OT-000123 entregada', { exact: true })).toBeVisible()
+  const payment = api.calls.find((c) => c.path.endsWith('/sales/payment'))!
+  expect(payment.body).toEqual({ reference: 'OT-000123', method: 'CASH', version: 1 })
+  // Las tres quedan entregadas en la tienda, y la orden de trabajo, entregada.
+  expect(salesApi.orders.map((o) => o.status)).toEqual(['DELIVERED', 'DELIVERED', 'DELIVERED'])
+  const delivered = api.calls.find((c) => c.path.endsWith('/status'))!
+  expect(delivered.body).toMatchObject({ status: 'DELIVERED' })
+  await expect(page.getByRole('button', { name: 'Cobrar y entregar' })).toHaveCount(0)
+})
+
 test('órdenes de trabajo: datos bloqueados con motivo; sin manage no hay acciones', async ({
   page,
 }) => {

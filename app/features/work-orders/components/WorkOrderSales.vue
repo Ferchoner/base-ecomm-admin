@@ -187,6 +187,10 @@ const resultNote = (s: StoreSale) =>
       </li>
     </ul>
 
+    <p v-if="editable && workOrder.unpaidTotal.amount > 0" class="text-xs text-muted">
+      Las ventas sin pagar no vencen mientras la orden esté abierta: cóbralas al entregar.
+    </p>
+
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
       <dt class="text-muted">Cobrado</dt>
       <dd class="text-right font-medium tabular-nums">{{ formatMoney(workOrder.paidTotal) }}</dd>

@@ -2100,6 +2100,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/work-orders/{workOrderId}/sales/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cobrar las ventas pendientes de la orden de trabajo
+         * @description UC-WRK-07 (ADR-0174). Registra el pago en tienda (§16.4) de cada venta ligada que espera su pago, por su total, con el mismo comprobante, método y nota, todas o ninguna, con la versión leída de la orden de trabajo en `version`. Exige `work-orders.manage` y `payments.manage`. Cada venta sigue el flujo de su pago en segundo plano, como al cobrarla sola (API_SPEC.md §2.5): la respuesta puede mostrarla unos instantes sin pagar. La orden de trabajo no cambia; se entrega después con su estado. Con el pago en tienda deshabilitado, 403 `manual-payments-disabled`; entregada, cancelada o sin ventas por cobrar, 409 `invalid-state-transition`. Se audita como `work-orders.sales-payment`, además del `payments.manual-capture` de cada venta.
+         */
+        post: operations["AdminWorkOrdersController_paySales_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/work-orders/{workOrderId}/sales/{orderId}": {
         parameters: {
             query?: never;
@@ -3402,6 +3422,11 @@ export interface components {
             fulfillment: "SHIPPING" | "IN_STORE";
             /** @description El total por pagar: subtotal más envío menos descuento. */
             grandTotal: components["schemas"]["MoneyDto"];
+            /**
+             * Format: date-time
+             * @description Desde cuándo una orden de trabajo abierta aparta esta venta sin pagar: no vence, y su `paymentDueAt` es `null` (ADR-0174). `null` en las demás órdenes.
+             */
+            heldAt: string | null;
             /** Format: uuid */
             id: string;
             /** @description Unidades de todas las líneas. */
@@ -3646,6 +3671,11 @@ export interface components {
             fulfillment: "SHIPPING" | "IN_STORE";
             /** @description El total por pagar: subtotal más envío menos descuento. */
             grandTotal: components["schemas"]["MoneyDto"];
+            /**
+             * Format: date-time
+             * @description Desde cuándo una orden de trabajo abierta aparta esta venta sin pagar: no vence, y su `paymentDueAt` es `null` (ADR-0174). `null` en las demás órdenes.
+             */
+            heldAt: string | null;
             /** Format: uuid */
             id: string;
             /** @description Unidades de todas las líneas. */
@@ -5898,6 +5928,25 @@ export interface components {
              * @example cliente@example.com
              */
             email: string;
+        };
+        PayWorkOrderSalesDto: {
+            /**
+             * @description Cómo se cobró: `CASH` (efectivo), `CARD_TERMINAL` (terminal bancaria) o `TRANSFER` (transferencia). Sin él, los pagos quedan sin método (ADR-0161).
+             * @enum {string}
+             */
+            method?: "CASH" | "CARD_TERMINAL" | "TRANSFER";
+            /**
+             * @description Nota de hasta 500 caracteres, en el pago de cada venta y en la auditoría: no escribas datos personales.
+             * @example Entrega del equipo reparado
+             */
+            note?: string;
+            /**
+             * @description Comprobante de la tienda, de 1 a 100 caracteres, el mismo en el pago de cada venta; por ejemplo, el folio.
+             * @example OT-000123
+             */
+            reference: string;
+            /** @description Versión leída de la orden de trabajo (bloqueo optimista). */
+            version: number;
         };
         PaymentActionDto: {
             /** @description El monto por pagar. */
@@ -18274,6 +18323,99 @@ export interface operations {
                 };
             };
             /** @description `version-conflict`: Versión desactualizada; `invalid-state-transition`: Acción no permitida en el estado actual; `sale-not-linkable`: Venta que no se puede ligar; `duplicate-value`: Valor duplicado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `rate-limit-exceeded`: Demasiadas solicitudes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `internal-error`: Error interno */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AdminWorkOrdersController_paySales_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID interno de la orden de trabajo; el staff la busca por su folio. */
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayWorkOrderSalesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderDto"];
+                };
+            };
+            /** @description `validation-error`: Solicitud inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `unauthenticated`: No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /**
+             * @description `manual-payments-disabled`: Pagos manuales deshabilitados
+             *
+             *     `forbidden`: Acceso denegado; `password-change-required`: Cambio de contraseña pendiente
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not-found`: No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `version-conflict`: Versión desactualizada; `invalid-state-transition`: Acción no permitida en el estado actual */
             409: {
                 headers: {
                     [name: string]: unknown;

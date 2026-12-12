@@ -1,6 +1,6 @@
 # Changelog
 
-Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. Contrato de la API: `Ferchoner/base-shop` commit `e8985fa` (API 1.12, en `main`).
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico. Contrato de la API: `Ferchoner/base-shop` commit `86d8323` (API 1.13, rama `claude/project-thread-ayziio`, PR #158).
 
 ## [Unreleased]
 
@@ -8,6 +8,7 @@ Sin versión publicada todavía: el MVP corre solo en local (G-07). La primera v
 
 ### Agregado
 
+- **API 1.13, cobrar al entregar:** botón "Cobrar y entregar" en la orden de trabajo, que cobra todas sus ventas pendientes con un comprobante y un método, las entrega y marca la orden entregada; aviso de que sus ventas sin pagar ya no vencen mientras está abierta (D-110).
 - **Nota de los artículos sin registrar en Pedidos:** en pantallas grandes, el listado muestra qué se vendió en cada línea de precio libre de las ventas de mostrador; en pantallas chicas no se muestra ni se consulta (D-109).
 - **API 1.12, ubicación de productos y conteo:** ubicación de cada producto por local en Existencias (columna, filtro con `*` y "Sin ubicación"), Trasladar, Vender en tienda y etiquetas; pestaña Conteos con hojas por ubicación, categoría o clase, captura a ciegas con el lector, revisión, recuento, aplicación y cancelación; hoja de conteo impresa sin cantidades y etiquetas de estante; clase de conteo en el producto, filtro y clases sugeridas por las ventas de 90 días; hojas abiertas y variantes sin ubicación en Inicio (D-103 a D-107).
 - **API 1.11, traslados entre locales:** trasladar y prestar para mostrar desde Existencias en un solo paso; pestaña Traslados con préstamos abiertos y vencidos, cancelación en los primeros 10 minutos y cierre del préstamo con lo que regresó; "Traer del otro local" en Vender en tienda; aviso de préstamos abiertos en el corte y conteo de vencidos en Inicio (D-100 a D-102). Ya no hay transferencias con dos ajustes (G-20 resuelto).

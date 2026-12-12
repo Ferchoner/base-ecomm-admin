@@ -9,6 +9,7 @@ import { PAYMENT_METHOD } from '~/shared/status/sales'
 import { useManualCapture, useManualPaymentSettings } from '../api'
 import { manualCaptureSchema } from '../schemas'
 import type { ManualCaptureForm } from '../schemas'
+import { balanceOf, depositsOf } from '../status'
 import type { AdminOrder } from '../types'
 
 /** Registrar el pago en tienda de una orden (API_SPEC §16.4). */
@@ -36,6 +37,8 @@ const disabledHint = computed(() =>
   problem.value?.type === 'manual-payments-disabled' ? [DISABLED_TEXT] : [],
 )
 const METHODS = Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label }))
+// Con abonos se cobra el saldo (API_SPEC §16.4, §16.7).
+const deposits = computed(() => depositsOf(props.order))
 
 async function onSubmit(event: FormSubmitEvent<ManualCaptureForm>) {
   problem.value = null
@@ -87,7 +90,11 @@ async function onSubmit(event: FormSubmitEvent<ManualCaptureForm>) {
           title="Pago en tienda deshabilitado"
           :description="DISABLED_TEXT"
         />
-        <p class="text-sm text-muted">Se registra el cobro por el total del pedido.</p>
+        <p v-if="deposits" class="text-sm text-muted">
+          Se registra el cobro del saldo: {{ formatMoney(balanceOf(order)) }}. Ya se abonaron
+          {{ formatMoney(deposits) }}.
+        </p>
+        <p v-else class="text-sm text-muted">Se registra el cobro por el total del pedido.</p>
         <UFormField
           label="Comprobante"
           name="reference"

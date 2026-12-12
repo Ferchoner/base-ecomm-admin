@@ -141,19 +141,20 @@ Se listan solo las operaciones que usa el backoffice (96 de 133). Las rutas de t
 
 ## API 1.4–1.7 (contrato `7af0f1d`, 2026-10-17)
 
-| API_SPEC         | Caso de uso                        | Pantalla                                          | Código                                                    | PR  |
-| ---------------- | ---------------------------------- | ------------------------------------------------- | --------------------------------------------------------- | --- |
-| §11.10           | Buscar una variante por código     | Productos, Vender en tienda, Pedidos, Existencias | `shared/api/variant-lookup.ts`, `shared/scanner`          | D   |
-| §11.11, §12, §13 | Cargas masivas                     | Cargar productos, Cargar entradas, Precios        | `CsvImportCard`, `catalog/api`, `inventory/api`           | B   |
-| §15.8            | Datos del ticket (`store-profile`) | Ticket                                            | `orders/components/OrderTicket.vue`                       | E   |
-| §26              | Promociones y cupones              | Promociones, Vender en tienda                     | `features/promotions`                                     | C   |
-| §25.2            | UC-WRK-01 Recibir un equipo        | Recibir equipo                                    | `work-orders/components/WorkOrderForm.vue`                | F   |
-| §25.3, §25.4     | UC-WRK-02 Listar y consultar       | Órdenes de trabajo, Orden de trabajo              | `pages/ordenes-trabajo`, `work-orders/api.ts`             | F   |
-| §25.5            | UC-WRK-03 Corregir y diagnosticar  | Orden de trabajo                                  | `WorkOrderForm.vue`, `schemas.ts` (`toUpdateInput`)       | F   |
-| §25.6            | UC-WRK-04 Cambiar estado           | Orden de trabajo                                  | `StatusChangeModal.vue`, `status.ts` (`nextStatuses`)     | F   |
-| §25.7, §25.8     | UC-WRK-05 Ligar y desligar ventas  | Orden de trabajo, Vender en tienda                | `WorkOrderSales.vue`, `StoreOrderForm` (`returnTo`)       | F   |
-| §25.9            | UC-WRK-06 Nota de servicio         | Nota de servicio                                  | `ServiceNoteDocument.vue`, `pages/imprimir/nota-servicio` | F   |
-| §25.11, §25.12   | Datos bloqueados y anonimizar      | Orden de trabajo                                  | `WorkOrderBlockedDataModal.vue`, `ReasonDialog`           | F   |
+| API_SPEC         | Caso de uso                        | Pantalla                                          | Código                                                     | PR  |
+| ---------------- | ---------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | --- |
+| §11.10           | Buscar una variante por código     | Productos, Vender en tienda, Pedidos, Existencias | `shared/api/variant-lookup.ts`, `shared/scanner`           | D   |
+| §11.11, §12, §13 | Cargas masivas                     | Cargar productos, Cargar entradas, Precios        | `CsvImportCard`, `catalog/api`, `inventory/api`            | B   |
+| §15.8            | Datos del ticket (`store-profile`) | Ticket                                            | `orders/components/OrderTicket.vue`                        | E   |
+| §26              | Promociones y cupones              | Promociones, Vender en tienda                     | `features/promotions`                                      | C   |
+| §25.2            | UC-WRK-01 Recibir un equipo        | Recibir equipo                                    | `work-orders/components/WorkOrderForm.vue`                 | F   |
+| §25.3, §25.4     | UC-WRK-02 Listar y consultar       | Órdenes de trabajo, Orden de trabajo              | `pages/ordenes-trabajo`, `work-orders/api.ts`              | F   |
+| §25.5            | UC-WRK-03 Corregir y diagnosticar  | Orden de trabajo                                  | `WorkOrderForm.vue`, `schemas.ts` (`toUpdateInput`)        | F   |
+| §25.6            | UC-WRK-04 Cambiar estado           | Orden de trabajo                                  | `StatusChangeModal.vue`, `status.ts` (`nextStatuses`)      | F   |
+| §25.7, §25.8     | UC-WRK-05 Ligar y desligar ventas  | Orden de trabajo, Vender en tienda                | `WorkOrderSales.vue`, `StoreOrderForm` (`returnTo`)        | F   |
+| §25.9            | UC-WRK-06 Nota de servicio         | Nota de servicio                                  | `ServiceNoteDocument.vue`, `pages/imprimir/nota-servicio`  | F   |
+| §25.11, §25.12   | Datos bloqueados y anonimizar      | Orden de trabajo                                  | `WorkOrderBlockedDataModal.vue`, `ReasonDialog`            | F   |
+| §25.13           | UC-WRK-07 Cobrar y entregar        | Orden de trabajo                                  | `CollectAndDeliverModal.vue`, `status.ts` (`deliveryPlan`) | F   |
 
 ## API 1.10 (contrato de `main` de base-shop, `3af8641`, 2026-11-08)
 
@@ -197,3 +198,15 @@ Pruebas: `tests/unit/inventory/inventory.spec.ts`, `tests/e2e/pricing-inventory.
 | §15.7    | UC-ORD-18 `GET /v1/admin/orders/count-class-suggestions`            | Clases de conteo                                     | `useCountClassSuggestions`                                                     | DONE   |
 
 Pruebas: `tests/unit/inventory/counts.spec.ts`, `tests/e2e/counts.spec.ts` y `tests/e2e/a11y.spec.ts`.
+
+## API 1.13 (contrato de `main` de base-shop, `2f74813`, 2026-12-12)
+
+| API_SPEC | Caso de uso                                                        | Pantalla                           | Código                                                                              | Estado |
+| -------- | ------------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------- | ------ |
+| §25.13   | UC-WRK-07 `POST /v1/admin/work-orders/{workOrderId}/sales/payment` | Orden de trabajo                   | `CollectAndDeliverModal.vue`, `status.ts` (`deliveryPlan`)                          | DONE   |
+| §16.7    | UC-PAY-09 `POST /v1/admin/orders/{orderId}/partial-payments`       | Pedido                             | `PartialPaymentModal.vue`, `usePartialPayment`                                      | DONE   |
+| §15.7    | `refundDeposits` al cancelar una venta con abonos                  | Pedido                             | `CancelOrderModal.vue`                                                              | DONE   |
+| §8.9     | `payment.collections` y saldo                                      | Pedido, Pago, Ticket               | `status.ts` (`depositsOf`, `balanceOf`), `OrderPaymentPanel.vue`, `OrderTicket.vue` | DONE   |
+| §25.1    | `paidAmount` de las ventas de la orden de trabajo                  | Orden de trabajo, nota de servicio | `status.ts` (`saleBalance`), `WorkOrderSales.vue`, `ServiceNoteDocument.vue`        | DONE   |
+
+Pruebas: `tests/unit/sales/sales.spec.ts`, `tests/unit/work-orders/work-orders.spec.ts`, `tests/e2e/sales.spec.ts`, `tests/e2e/work-orders.spec.ts` y `tests/e2e/print.spec.ts`.

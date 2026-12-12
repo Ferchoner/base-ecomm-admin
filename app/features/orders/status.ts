@@ -1,3 +1,4 @@
+import type { Money } from '~/shared/api/types'
 import type { OrderStatus } from '~/shared/status/sales'
 import type { AdminOrder, RestockReason } from './types'
 
@@ -36,6 +37,29 @@ export type OrderAction = keyof typeof ORDER_ACTIONS
 
 export function canRun(action: OrderAction, status: string): boolean {
   return (ORDER_ACTIONS[action] as readonly string[]).includes(status)
+}
+
+/**
+ * Lo abonado a una venta que todavía no se cobra completa (API_SPEC §16.7, ADR-0174 de base-shop):
+ * el pago sigue PENDING con lo abonado en `capturedAmount`. `null` sin abonos.
+ */
+export function depositsOf(order: AdminOrder): Money | null {
+  const p = order.payment
+  return p && p.status === 'PENDING' && p.capturedAmount.amount > 0 ? p.capturedAmount : null
+}
+
+/** Lo que falta por cobrar de una venta sin pagar: su total menos lo abonado. */
+export function balanceOf(order: AdminOrder): Money {
+  const deposits = depositsOf(order)
+  return {
+    amount: order.grandTotal.amount - (deposits?.amount ?? 0),
+    currency: order.grandTotal.currency,
+  }
+}
+
+/** Solo una venta de mostrador (`IN_STORE`) que espera su pago acepta abonos (API_SPEC §16.7). */
+export function takesPartialPayments(order: AdminOrder): boolean {
+  return order.fulfillment === 'IN_STORE' && order.status === 'PENDING_PAYMENT'
 }
 
 /** Cancelar desde PAID o AWAITING_MANUAL_FULFILLMENT inicia el reembolso total (ADR-0051). */

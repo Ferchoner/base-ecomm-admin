@@ -3,6 +3,7 @@ import {
   blockedDataSchema,
   cancelSchema,
   manualCaptureSchema,
+  partialPaymentSchema,
   restockSchema,
   openPriceLineReady,
   openUnitPriceCents,
@@ -12,7 +13,14 @@ import {
 import { closeCashSchema, countedCents, toCloseCashInput } from '~/features/cash-closings/schemas'
 import { collectionMethodLabel, differenceTone, staffLabel } from '~/features/cash-closings/status'
 import { emptyAddress } from '~/shared/address/address-form'
-import { canRun, cancelStartsRefund, restockReason } from '~/features/orders/status'
+import {
+  balanceOf,
+  canRun,
+  cancelStartsRefund,
+  depositsOf,
+  restockReason,
+  takesPartialPayments,
+} from '~/features/orders/status'
 import type { AdminOrder } from '~/features/orders/types'
 import { manualRefundSchema } from '~/features/payments/schemas'
 import { canRegisterManualRefund } from '~/features/payments/status'
@@ -39,6 +47,41 @@ describe('pedidos', () => {
     expect(cancelStartsRefund('PAID')).toBe(true)
     expect(cancelStartsRefund('AWAITING_MANUAL_FULFILLMENT')).toBe(true)
     expect(cancelStartsRefund('PENDING_PAYMENT')).toBe(false)
+  })
+
+  it('abonos: lo abonado, el saldo y qué venta los acepta (API_SPEC §16.7)', () => {
+    const mxn = (amount: number) => ({ amount, currency: 'MXN' })
+    const payment = (status: string, captured: number) =>
+      ({ status, amount: mxn(35000), capturedAmount: mxn(captured) }) as AdminOrder['payment']
+    const sale = order({
+      status: 'PENDING_PAYMENT',
+      fulfillment: 'IN_STORE',
+      grandTotal: mxn(35000),
+      payment: payment('PENDING', 10000),
+    })
+    expect(depositsOf(sale)).toEqual(mxn(10000))
+    expect(balanceOf(sale)).toEqual(mxn(25000))
+    expect(takesPartialPayments(sale)).toBe(true)
+    // Sin abonos, pagada o sin pago iniciado.
+    expect(depositsOf({ ...sale, payment: payment('PENDING', 0) })).toBeNull()
+    expect(depositsOf({ ...sale, payment: payment('CAPTURED', 35000) })).toBeNull()
+    expect(depositsOf({ ...sale, payment: null })).toBeNull()
+    expect(balanceOf({ ...sale, payment: null })).toEqual(mxn(35000))
+    // Solo una venta de mostrador que espera su pago.
+    expect(takesPartialPayments({ ...sale, fulfillment: 'SHIPPING' })).toBe(false)
+    expect(takesPartialPayments({ ...sale, status: 'EXPIRED' })).toBe(false)
+  })
+
+  it('el abono va de un centavo al saldo, en pesos con hasta 2 decimales', () => {
+    const schema = partialPaymentSchema(25000)
+    const ok = { amount: '100', reference: 'Ticket 1', method: 'CASH', note: '' }
+    expect(schema.safeParse(ok).success).toBe(true)
+    expect(schema.safeParse({ ...ok, amount: '250' }).success).toBe(true)
+    expect(schema.safeParse({ ...ok, amount: '0.01' }).success).toBe(true)
+    for (const amount of ['250.01', '0', '1.234', 'cien', '']) {
+      expect(schema.safeParse({ ...ok, amount }).success).toBe(false)
+    }
+    expect(schema.safeParse({ ...ok, reference: ' ' }).success).toBe(false)
   })
 
   it('motivo del reintegro: cancelado con pago o envío devuelto', () => {

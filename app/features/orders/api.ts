@@ -8,6 +8,7 @@ import type {
   BlockedOrderData,
   CancelOrderInput,
   ManualCaptureInput,
+  PartialPaymentInput,
   OrderListParams,
   OrderPage,
   ReorderResult,
@@ -111,6 +112,24 @@ export function useManualCapture(id: MaybeRefOrGetter<string>) {
       api<AdminOrder>(`${BASE}/${toValue(id)}/manual-capture`, {
         method: 'POST',
         body: { ...input },
+      }),
+    { background: true },
+  )
+}
+
+/**
+ * Registra un abono de una venta de mostrador (API_SPEC §16.7). Exige `Idempotency-Key`: quien llama
+ * conserva la misma llave mientras el usuario reintenta el mismo abono. El que completa el total cobra
+ * la venta, que cambia en segundo plano.
+ */
+export function usePartialPayment(id: MaybeRefOrGetter<string>) {
+  const api = useApi()
+  return useOrderMutation(
+    ({ input, idempotencyKey }: { input: PartialPaymentInput; idempotencyKey: string }) =>
+      api<AdminOrder>(`${BASE}/${toValue(id)}/partial-payments`, {
+        method: 'POST',
+        body: { ...input },
+        idempotencyKey,
       }),
     { background: true },
   )

@@ -1479,7 +1479,7 @@ export interface paths {
         put?: never;
         /**
          * Cancelar un pedido
-         * @description Desde `PENDING_PAYMENT`: pasa a `CANCELLED`, libera su reserva y cancela su pago pendiente. Desde `PAID` o `AWAITING_MANUAL_FULFILLMENT`: pasa a `CANCELLED` e inicia el reembolso total en la misma operación; pasa a `REFUNDED` cuando el reembolso se completa (ADR-0051, ADR-0135). `restock`, solo en `PAID` y con `inventory.write`, reintegra todas las líneas completas en la misma operación, auditado como `orders.restock` (ADR-0142).
+         * @description Desde `PENDING_PAYMENT`: pasa a `CANCELLED`, libera su reserva y cancela su pago pendiente; con abonos exige `refundDeposits` y `payments.manage`: `true` inicia la devolución de lo abonado y pasa a `REFUNDED` al registrarla, `false` la tienda lo conserva (ADR-0174). Desde `PAID` o `AWAITING_MANUAL_FULFILLMENT`: pasa a `CANCELLED` e inicia el reembolso total en la misma operación; pasa a `REFUNDED` cuando el reembolso se completa (ADR-0051, ADR-0135). `restock`, solo en `PAID` y con `inventory.write`, reintegra todas las líneas completas en la misma operación, auditado como `orders.restock` (ADR-0142).
          */
         post: operations["AdminOrdersController_cancel_v1"];
         delete?: never;
@@ -1522,6 +1522,26 @@ export interface paths {
          * @description Solo con el pago manual habilitado y desde `PENDING_PAYMENT` o `EXPIRED` (ADR-0055). Registra el cobro por el total del pedido, con el comprobante y cómo se cobró (`method`, ADR-0161), y responde el pedido con su pago capturado; el pedido pasa a `PAID`, o sigue el flujo de pago tardío, en segundo plano (API_SPEC.md §2.5).
          */
         post: operations["AdminOrdersController_captureManually_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/orders/{orderId}/partial-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar un abono de una venta en tienda
+         * @description ADR-0174. Exige `Idempotency-Key`. Solo con el pago manual habilitado, para una orden `IN_STORE` en `PENDING_PAYMENT`. Registra un pago parcial (anticipo o abono) de `amount` centavos, de 1 al saldo, con el comprobante, cómo se cobró y la nota; más que el saldo, 422 `validation-error` en `amount`. El pago queda `PENDING` con lo abonado en `capturedAmount` y la venta queda apartada (`heldAt`): ya no vence. El abono que completa el total cobra la venta, y pasa a `PAID` en segundo plano como al cobrarla (API_SPEC.md §2.5). Cada abono cuenta en el corte de caja del día en que entra. Se audita como `payments.partial-payment`.
+         */
+        post: operations["AdminOrdersController_collectPartially_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2094,6 +2114,26 @@ export interface paths {
          * @description UC-WRK-05 (ADR-0167). Solo una orden colocada en la tienda física (`channel` `STORE`); otra, o una que no existe, 404. Una venta vencida, cancelada o reembolsada no se liga: 409 `sale-not-linkable` con `saleStatus`. Una venta cobra una sola orden de trabajo: si ya está ligada, a esta o a otra, 409 `duplicate-value`. Una orden de trabajo entregada o cancelada ya no liga ventas: 409 `invalid-state-transition`. La orden de trabajo no cobra: la venta tiene su propio pago, y entregar no lo exige. Se audita como `work-orders.sale-link`.
          */
         post: operations["AdminWorkOrdersController_linkSale_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/work-orders/{workOrderId}/sales/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cobrar las ventas pendientes de la orden de trabajo
+         * @description UC-WRK-07 (ADR-0174). Registra el pago en tienda (§16.4) de cada venta ligada que espera su pago, por su total, con el mismo comprobante, método y nota, todas o ninguna, con la versión leída de la orden de trabajo en `version`. Exige `work-orders.manage` y `payments.manage`. Cada venta sigue el flujo de su pago en segundo plano, como al cobrarla sola (API_SPEC.md §2.5): la respuesta puede mostrarla unos instantes sin pagar. La orden de trabajo no cambia; se entrega después con su estado. Con el pago en tienda deshabilitado, 403 `manual-payments-disabled`; entregada, cancelada o sin ventas por cobrar, 409 `invalid-state-transition`. Se audita como `work-orders.sales-payment`, además del `payments.manual-capture` de cada venta.
+         */
+        post: operations["AdminWorkOrdersController_paySales_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3402,6 +3442,11 @@ export interface components {
             fulfillment: "SHIPPING" | "IN_STORE";
             /** @description El total por pagar: subtotal más envío menos descuento. */
             grandTotal: components["schemas"]["MoneyDto"];
+            /**
+             * Format: date-time
+             * @description Desde cuándo una orden de trabajo abierta aparta esta venta sin pagar: no vence, y su `paymentDueAt` es `null` (ADR-0174). `null` en las demás órdenes.
+             */
+            heldAt: string | null;
             /** Format: uuid */
             id: string;
             /** @description Unidades de todas las líneas. */
@@ -3529,13 +3574,21 @@ export interface components {
         AdminOrderPaymentDto: {
             /** @description El total de la orden. */
             amount: components["schemas"]["MoneyDto"];
-            /** @description Lo cobrado; 0 mientras no se cobra. */
+            /**
+             * @description Lo cobrado: 0 mientras no se cobra. Con abonos, lo que suman mientras el pago sigue `PENDING`, y lo que la
+             *     tienda retuvo o devuelve si se canceló (ADR-0174).
+             */
             capturedAmount: components["schemas"]["MoneyDto"];
             /**
              * Format: date-time
              * @description Cuándo se cobró; `null` si no se ha cobrado.
              */
             capturedAt: string | null;
+            /**
+             * @description Lo que cobró, del más antiguo al más reciente: un cobro por el total, o sus abonos y el que lo completó
+             *     (ADR-0174). Vacío mientras no se cobra nada.
+             */
+            collections: components["schemas"]["OrderPaymentCollectionDto"][];
             /** Format: uuid */
             id: string;
             /**
@@ -3646,6 +3699,11 @@ export interface components {
             fulfillment: "SHIPPING" | "IN_STORE";
             /** @description El total por pagar: subtotal más envío menos descuento. */
             grandTotal: components["schemas"]["MoneyDto"];
+            /**
+             * Format: date-time
+             * @description Desde cuándo una orden de trabajo abierta aparta esta venta sin pagar: no vence, y su `paymentDueAt` es `null` (ADR-0174). `null` en las demás órdenes.
+             */
+            heldAt: string | null;
             /** Format: uuid */
             id: string;
             /** @description Unidades de todas las líneas. */
@@ -4159,6 +4217,12 @@ export interface components {
              * @example El cliente lo pidió por teléfono
              */
             reason: string;
+            /**
+             * @description Solo en una venta con abonos sin completar, y entonces obligatorio, con `payments.manage` (ADR-0174): `true`
+             *     inicia la devolución de lo abonado y la orden pasa a `REFUNDED` al registrarla; `false`, la tienda lo conserva.
+             *     Sin abonos se ignora.
+             */
+            refundDeposits?: boolean;
             /**
              * @description Reintegrar todas las líneas completas en la misma operación; solo en `PAID` y con `inventory.write`
              *     (ADR-0052, ADR-0142).
@@ -5395,6 +5459,8 @@ export interface components {
              *     cancelada o reembolsada no lo está.
              */
             paid: boolean;
+            /** @description Lo que la tienda cobró de ella: su total si está pagada; lo abonado si espera su pago (ADR-0174); 0 si venció, se canceló o se reembolsó. */
+            paidAmount: components["schemas"]["MoneyDto"];
             /**
              * Format: date-time
              * @description Cuándo se pagó; `null` si no ha ocurrido.
@@ -5717,6 +5783,18 @@ export interface components {
             data: components["schemas"]["OrderSummaryDto"][];
             meta: components["schemas"]["PageMetaDto"];
         };
+        OrderPaymentCollectionDto: {
+            amount: components["schemas"]["MoneyDto"];
+            /** Format: date-time */
+            collectedAt: string;
+            /**
+             * @description Cómo se cobró: `CASH`, `CARD_TERMINAL` o `TRANSFER`; `null` si el staff no lo dijo (ADR-0161).
+             * @enum {string|null}
+             */
+            method: "CASH" | "CARD_TERMINAL" | "TRANSFER" | null;
+            /** @description Comprobante de la tienda. */
+            reference: string | null;
+        };
         OrderPaymentDto: {
             /**
              * @description `MANUAL` es el pago en la tienda (ADR-0055); PayPal aún no está habilitado (ADR-0040).
@@ -5879,6 +5957,28 @@ export interface components {
              */
             totalPages: number;
         };
+        PartialPaymentDto: {
+            /**
+             * @description Lo que se abona, en centavos, de 1 al saldo: lo que falta por cobrar. El que completa el total cobra la venta.
+             * @example 50000
+             */
+            amount: number;
+            /**
+             * @description Cómo se cobró: `CASH` (efectivo), `CARD_TERMINAL` (terminal bancaria) o `TRANSFER` (transferencia). Sin él, el abono queda sin método (ADR-0161).
+             * @enum {string}
+             */
+            method?: "CASH" | "CARD_TERMINAL" | "TRANSFER";
+            /**
+             * @description Nota de hasta 500 caracteres; queda en la auditoría: no escribas datos personales.
+             * @example Anticipo de la reparación
+             */
+            note?: string;
+            /**
+             * @description Comprobante de la tienda, de 1 a 100 caracteres.
+             * @example Ticket 00452
+             */
+            reference: string;
+        };
         PasswordResetConfirmDto: {
             /**
              * @description 15 a 64 caracteres y no una contraseña común (ADR-0047). La política responde `password-policy-violation`.
@@ -5898,6 +5998,25 @@ export interface components {
              * @example cliente@example.com
              */
             email: string;
+        };
+        PayWorkOrderSalesDto: {
+            /**
+             * @description Cómo se cobró: `CASH` (efectivo), `CARD_TERMINAL` (terminal bancaria) o `TRANSFER` (transferencia). Sin él, los pagos quedan sin método (ADR-0161).
+             * @enum {string}
+             */
+            method?: "CASH" | "CARD_TERMINAL" | "TRANSFER";
+            /**
+             * @description Nota de hasta 500 caracteres, en el pago de cada venta y en la auditoría: no escribas datos personales.
+             * @example Entrega del equipo reparado
+             */
+            note?: string;
+            /**
+             * @description Comprobante de la tienda, de 1 a 100 caracteres, el mismo en el pago de cada venta; por ejemplo, el folio.
+             * @example OT-000123
+             */
+            reference: string;
+            /** @description Versión leída de la orden de trabajo (bloqueo optimista). */
+            version: number;
         };
         PaymentActionDto: {
             /** @description El monto por pagar. */
@@ -5919,6 +6038,8 @@ export interface components {
             type: "PAY_IN_STORE";
         };
         PaymentAttemptDto: {
+            /** @description Lo que cobró un intento `CAPTURED`: el total, o un abono de un pago manual (ADR-0174); `null` en los intentos que no cobraron. */
+            amount: components["schemas"]["MoneyDto"] | null;
             /** Format: date-time */
             createdAt: string;
             /** @description El código de error del proveedor; `null` si no falló. */
@@ -7768,7 +7889,7 @@ export interface components {
             folio: string;
             /** Format: uuid */
             id: string;
-            /** @description El total de las ventas ligadas que están pagadas. */
+            /** @description Lo cobrado de las ventas ligadas: el total de las pagadas más lo abonado a las que esperan su pago (ADR-0174). */
             paidTotal: components["schemas"]["MoneyDto"];
             /** Format: date-time */
             receivedAt: string;
@@ -7791,7 +7912,7 @@ export interface components {
              * @description El técnico asignado.
              */
             technicianId: string | null;
-            /** @description El total de las ventas ligadas que esperan su pago; las vencidas, canceladas o reembolsadas no cuentan. */
+            /** @description Lo que deben las ventas ligadas que esperan su pago: su total menos lo abonado; las vencidas, canceladas o reembolsadas no cuentan. */
             unpaidTotal: components["schemas"]["MoneyDto"];
             /** @description Para el bloqueo optimista. */
             version: number;
@@ -15348,6 +15469,115 @@ export interface operations {
             };
         };
     };
+    AdminOrdersController_collectPartially_v1: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Llave de idempotencia de 1 a 255 caracteres; se recomienda un UUID (API_SPEC.md, sección 4). */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description ID interno del pedido; quien compra usa el código público. */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartialPaymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderDto"];
+                };
+            };
+            /** @description `idempotency-key-missing`: Falta la llave de idempotencia; `validation-error`: Solicitud inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `unauthenticated`: No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /**
+             * @description `manual-payments-disabled`: Pagos manuales deshabilitados
+             *
+             *     `forbidden`: Acceso denegado; `password-change-required`: Cambio de contraseña pendiente
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not-found`: No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /**
+             * @description `idempotency-request-in-progress`: Solicitud en proceso
+             *
+             *     `invalid-state-transition`: Acción no permitida en el estado actual
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `idempotency-key-mismatch`: Llave de idempotencia reutilizada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `rate-limit-exceeded`: Demasiadas solicitudes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `internal-error`: Error interno */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     AdminOrdersController_reorder_v1: {
         parameters: {
             query?: never;
@@ -18274,6 +18504,99 @@ export interface operations {
                 };
             };
             /** @description `version-conflict`: Versión desactualizada; `invalid-state-transition`: Acción no permitida en el estado actual; `sale-not-linkable`: Venta que no se puede ligar; `duplicate-value`: Valor duplicado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `rate-limit-exceeded`: Demasiadas solicitudes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `internal-error`: Error interno */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AdminWorkOrdersController_paySales_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID interno de la orden de trabajo; el staff la busca por su folio. */
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayWorkOrderSalesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderDto"];
+                };
+            };
+            /** @description `validation-error`: Solicitud inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `unauthenticated`: No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /**
+             * @description `manual-payments-disabled`: Pagos manuales deshabilitados
+             *
+             *     `forbidden`: Acceso denegado; `password-change-required`: Cambio de contraseña pendiente
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not-found`: No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `version-conflict`: Versión desactualizada; `invalid-state-transition`: Acción no permitida en el estado actual */
             409: {
                 headers: {
                     [name: string]: unknown;

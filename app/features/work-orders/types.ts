@@ -16,6 +16,9 @@ export type StaffUser = Schemas['StaffUserDto']
 export type CustomerOption = Schemas['AdminCustomerDto']
 export type StoreSale = Schemas['AdminOrderSummaryDto']
 export type WarehouseOption = Schemas['WarehouseDto']
+export type PayWorkOrderSalesInput = Schemas['PayWorkOrderSalesDto']
+/** Una venta de mostrador leída para entregarla (`GET /v1/admin/orders/{id}`), por su versión. */
+export type SaleDetail = Schemas['AdminOrderDto']
 
 /** Filtros de `GET /v1/admin/work-orders` (API_SPEC §25.3). */
 export interface WorkOrderListParams {

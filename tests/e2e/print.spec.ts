@@ -65,6 +65,33 @@ test('ticket: 58 mm por defecto, carta como opción y el papel preferido de Mi c
   await expect(page.getByRole('combobox', { name: 'Papel' })).toContainText('Térmica 80 mm')
 })
 
+test('ticket: una venta con abonos dice cuánto se abonó y el saldo', async ({ page }) => {
+  await stubPrint(page)
+  await mockAuthApi(page, staff(['orders.read']))
+  await mockSalesApi(page, {
+    orders: [
+      {
+        code: 'K7M4-Q9XA',
+        status: 'PENDING_PAYMENT',
+        store: { fulfillment: 'IN_STORE' },
+        lines: [{ sku: 'REP-1', quantity: 1, unit: 35000 }],
+        payment: { status: 'PENDING', deposits: [10000] },
+      },
+    ],
+  })
+  await login(page)
+  await page.goto('/pedidos')
+  await page.getByRole('link', { name: 'K7M4-Q9XA' }).first().click()
+  await page.getByRole('link', { name: 'Imprimir ticket' }).click()
+
+  const ticket = page.getByRole('article', { name: 'Ticket' })
+  await expect(ticket.getByText('Con abonos')).toBeVisible()
+  await expect(ticket.getByText(/^Abono /)).toHaveCount(1)
+  await expect(ticket.getByText('$100.00')).toBeVisible()
+  await expect(ticket.getByText('Saldo', { exact: true })).toBeVisible()
+  await expect(ticket.getByText('$250.00')).toBeVisible()
+})
+
 const V1 = '0192a3b4-0000-7000-8000-00000000e001'
 const V2 = '0192a3b4-0000-7000-8000-00000000e002'
 const variant = (id: string, sku: string, talla: string, gtin: string | null) => ({

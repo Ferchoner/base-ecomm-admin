@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useAnonymizeWorkOrder, useWarehouses, useWorkOrder } from '~/features/work-orders/api'
+import CollectAndDeliverModal from '~/features/work-orders/components/CollectAndDeliverModal.vue'
 import StaffName from '~/features/work-orders/components/StaffName.vue'
 import StatusChangeModal from '~/features/work-orders/components/StatusChangeModal.vue'
 import WorkOrderBlockedDataModal from '~/features/work-orders/components/WorkOrderBlockedDataModal.vue'
 import WorkOrderForm from '~/features/work-orders/components/WorkOrderForm.vue'
 import WorkOrderHistory from '~/features/work-orders/components/WorkOrderHistory.vue'
 import WorkOrderSales from '~/features/work-orders/components/WorkOrderSales.vue'
-import { WORK_ORDER_STATUS, isClosed } from '~/features/work-orders/status'
+import { WORK_ORDER_STATUS, deliveryPlan, isClosed } from '~/features/work-orders/status'
 import { notifySuccess } from '~/shared/api/feedback'
 import { useSessionStore } from '~/shared/auth/session.store'
 import { formatDateTime } from '~/shared/utils/dates'
@@ -45,6 +46,14 @@ function clearQuery(...keys: string[]) {
   const query = Object.fromEntries(Object.entries(route.query).filter(([k]) => !keys.includes(k)))
   void router.replace({ query })
 }
+
+// Cobrar y entregar en un paso (§25.13): con ventas por cobrar, o pagadas sin entregar.
+const plan = computed(() => (workOrder.value ? deliveryPlan(workOrder.value) : null))
+const canCollect = computed(
+  () =>
+    editable.value && !!plan.value && plan.value.toPay.length + plan.value.toHandOver.length > 0,
+)
+const collectOpen = ref(false)
 
 const statusOpen = ref(false)
 const blockedOpen = ref(false)
@@ -98,8 +107,17 @@ async function onAnonymize(reason: string) {
               >Imprimir nota de servicio</UButton
             >
             <UButton
+              v-if="canCollect"
+              icon="i-lucide-hand-coins"
+              color="success"
+              @click="collectOpen = true"
+              >{{ plan?.toPay.length ? 'Cobrar y entregar' : 'Entregar' }}</UButton
+            >
+            <UButton
               v-if="canManage && !closed"
               icon="i-lucide-arrow-right-circle"
+              :color="canCollect ? 'neutral' : 'primary'"
+              :variant="canCollect ? 'outline' : 'solid'"
               @click="statusOpen = true"
               >Cambiar estado</UButton
             >
@@ -211,6 +229,7 @@ async function onAnonymize(reason: string) {
         </div>
 
         <StatusChangeModal v-model:open="statusOpen" :work-order="workOrder" />
+        <CollectAndDeliverModal v-model:open="collectOpen" :work-order="workOrder" />
         <WorkOrderBlockedDataModal v-model:open="blockedOpen" :work-order="workOrder" />
         <ReasonDialog
           v-model:open="anonymizeOpen"

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { DocumentFormat } from '~/shared/print/formats'
 import { PAYMENT_METHOD, PAYMENT_STATUS, promotionLabel } from '~/shared/status/sales'
-import { formatDateTime } from '~/shared/utils/dates'
+import { formatDate, formatDateTime } from '~/shared/utils/dates'
 import { formatMoney } from '~/shared/utils/money'
+import { balanceOf, depositsOf } from '../status'
 import type { AdminOrder, StoreProfile } from '../types'
 
 /**
@@ -21,8 +22,22 @@ const payment = computed(() => {
     return [p.method ? PAYMENT_METHOD[p.method] : null, PAYMENT_STATUS[p.status]?.label ?? p.status]
       .filter(Boolean)
       .join(' · ')
-  return 'Pendiente de pago'
+  return depositsOf(props.order) ? 'Con abonos' : 'Pendiente de pago'
 })
+
+/**
+ * Cada cobro cuando hubo más de uno, o un abono que todavía no completa el total, con el saldo (API_SPEC
+ * §16.7, D-111): el ticket del anticipo dice cuánto falta.
+ */
+const collections = computed(() => {
+  const p = props.order.payment
+  if (!p || (p.collections.length < 2 && !depositsOf(props.order))) return []
+  return p.collections.map((c) => ({
+    label: `Abono ${formatDate(c.collectedAt)}${c.method ? ` · ${PAYMENT_METHOD[c.method] ?? c.method}` : ''}`,
+    value: formatMoney(c.amount),
+  }))
+})
+const balance = computed(() => (depositsOf(props.order) ? balanceOf(props.order) : null))
 
 const totals = computed(() => {
   const o = props.order
@@ -130,6 +145,14 @@ const totals = computed(() => {
       <dd class="text-right">{{ formatMoney(order.taxTotal) }}</dd>
       <dt>Pago</dt>
       <dd class="text-right">{{ payment }}</dd>
+      <template v-for="(c, i) in collections" :key="i">
+        <dt>{{ c.label }}</dt>
+        <dd class="text-right">{{ c.value }}</dd>
+      </template>
+      <template v-if="balance">
+        <dt class="font-bold">Saldo</dt>
+        <dd class="text-right font-bold">{{ formatMoney(balance) }}</dd>
+      </template>
     </dl>
 
     <div :class="['mt-3 flex flex-col items-center', !narrow && 'items-start']">

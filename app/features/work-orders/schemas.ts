@@ -133,3 +133,13 @@ export type StatusChangeForm = z.infer<typeof statusChangeSchema>
 export function toStatusInput(v: StatusChangeForm, version: number): ChangeWorkOrderStatusInput {
   return { status: v.status as WorkOrderStatus, version, ...(v.note && { note: v.note }) }
 }
+
+/** `POST …/sales/payment` (API_SPEC §25.13): comprobante de 1 a 100, método y nota opcional. */
+export const collectSchema = z.object({
+  reference: required(100, 'Escribe el comprobante de la tienda.'),
+  method: z.enum(['CASH', 'CARD_TERMINAL', 'TRANSFER'], { message: 'Elige cómo se cobró.' }),
+  note: optional(500),
+  deliver: z.boolean(),
+})
+
+export type CollectForm = z.infer<typeof collectSchema>

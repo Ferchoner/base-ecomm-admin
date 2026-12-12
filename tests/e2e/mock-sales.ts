@@ -64,8 +64,8 @@ export interface SalesOrderSeed {
   email?: string
   customer?: boolean
   blocked?: boolean
-  /** Pago: estado y reembolso pendiente. */
-  payment?: { status: string; refund?: 'PENDING' | 'COMPLETED' }
+  /** Pago: estado, reembolso pendiente y abonos en centavos (API_SPEC §16.7). */
+  payment?: { status: string; refund?: 'PENDING' | 'COMPLETED'; deposits?: number[] }
   shipment?: { status: string; carrierName?: string; trackingNumber?: string }
   /** `note`: qué se vendió en una línea de precio libre (ADR-0171 de base-shop). */
   lines?: Array<{ sku: string; quantity: number; unit: number; note?: string }>
@@ -141,6 +141,8 @@ interface Payment {
   id: string
   orderId: string
   status: string
+  /** Lo abonado mientras el pago sigue pendiente, o lo que conservó al cancelarse (§16.7). */
+  deposits: number
   capturedAt: string | null
   version: number
   attempts: Array<Record<string, unknown>>
@@ -224,21 +226,33 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
       restocked: {},
     }
     if (o.payment) {
+      const deposits = o.payment.deposits ?? []
       const p: Payment = {
         id: uuid(),
         orderId: order.id,
         status: o.payment.status,
+        deposits: deposits.reduce((sum, d) => sum + d, 0),
         capturedAt: order.paidAt,
         version: 2,
         attempts: [
           {
             status: 'PENDING',
+            amount: null,
             providerReference: null,
             method: null,
             failureCode: null,
             registeredBy: null,
             createdAt: '2026-10-04T11:05:00.000Z',
           },
+          ...deposits.map((amount, n) => ({
+            status: 'CAPTURED',
+            amount: money(amount),
+            providerReference: `Abono ${n + 1}`,
+            method: 'CASH',
+            failureCode: null,
+            registeredBy: STAFF_ID,
+            createdAt: '2026-10-04T11:30:00.000Z',
+          })),
         ],
         refunds: o.payment.refund
           ? [
@@ -299,7 +313,7 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
   function paymentDto(p: Payment) {
     const o = orders.find((x) => x.id === p.orderId)!
     const amount = total(o)
-    const captured = p.capturedAt ? amount : 0
+    const captured = p.capturedAt ? amount : p.deposits
     const refunded = p.refunds
       .filter((r) => r.status === 'COMPLETED')
       .reduce((sum, r) => sum + (r.amount as { amount: number }).amount, 0)
@@ -374,7 +388,15 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
         id: pd.id,
         provider: pd.provider,
         status: pd.status,
-        method: (pd.attempts.find((a) => a.status === 'CAPTURED')?.method as string) ?? null,
+        method: (pd.attempts.findLast((a) => a.status === 'CAPTURED')?.method as string) ?? null,
+        collections: pd.attempts
+          .filter((a) => a.status === 'CAPTURED')
+          .map((a) => ({
+            amount: a.amount,
+            method: a.method ?? null,
+            reference: a.providerReference ?? null,
+            collectedAt: a.createdAt,
+          })),
         amount: pd.amount,
         capturedAmount: pd.capturedAmount,
         refundedAmount: pd.refundedAmount,
@@ -393,7 +415,11 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
         warehouseId: WAREHOUSE_ID,
       },
       placedAt: '2026-10-04T11:00:00.000Z',
-      paymentDueAt: o.status === 'PENDING_PAYMENT' ? '2026-10-05T11:00:00.000Z' : null,
+      paymentDueAt:
+        o.status === 'PENDING_PAYMENT' && !(p && p.deposits > 0)
+          ? '2026-10-05T11:00:00.000Z'
+          : null,
+      heldAt: o.status === 'PENDING_PAYMENT' && p && p.deposits > 0 ? NOW : null,
       paidAt: o.paidAt,
       shippedAt: null,
       deliveredAt: o.deliveredAt,
@@ -1020,7 +1046,30 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
           if (!['PENDING_PAYMENT', 'PAID', 'AWAITING_MANUAL_FULFILLMENT'].includes(o.status))
             return problem(route, 409, 'invalid-state-transition', 'Transición no permitida')
           const p = paymentOf(o)
-          if (p && o.paidAt)
+          // Con abonos hay que decidir si se devuelven (API_SPEC §15.7, ADR-0174 de base-shop).
+          if (p && !o.paidAt && p.deposits > 0) {
+            if (typeof body?.refundDeposits !== 'boolean')
+              return problem(route, 400, 'validation-error', 'Datos inválidos', {
+                errors: [
+                  {
+                    field: 'refundDeposits',
+                    code: 'required',
+                    message: 'La venta tiene abonos: indica si se devuelven.',
+                  },
+                ],
+              })
+            p.status = 'CANCELLED'
+            if (body.refundDeposits)
+              p.refunds.push({
+                id: uuid(),
+                amount: money(p.deposits),
+                status: 'PENDING',
+                providerRefundId: null,
+                registeredBy: null,
+                createdAt: NOW,
+                completedAt: null,
+              })
+          } else if (p && o.paidAt)
             p.refunds.push({
               id: uuid(),
               amount: money(total(o)),
@@ -1053,6 +1102,7 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
               id: uuid(),
               orderId: o.id,
               status: 'PENDING',
+              deposits: 0,
               capturedAt: null,
               version: 1,
               attempts: [],
@@ -1066,6 +1116,7 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
           p.version += 1
           p.attempts.push({
             status: 'CAPTURED',
+            amount: money(total(o) - p.deposits),
             providerReference: body?.reference,
             method: body?.method ?? null,
             failureCode: null,
@@ -1078,6 +1129,61 @@ export async function mockSalesApi(page: Page, seed: SalesSeed) {
           transition(o, 'PAID', null, false)
           if (o.fulfillment === 'SHIPPING') o.shipmentId = newShipment(o).id
           return json(route, 200, response)
+        }
+        case 'partial-payments': {
+          if (!request.headers()['idempotency-key'])
+            return problem(route, 400, 'idempotency-key-missing', 'Falta Idempotency-Key')
+          if (!settings.manualPaymentsEnabled)
+            return problem(route, 403, 'manual-payments-disabled', 'Pago manual deshabilitado')
+          if (o.status !== 'PENDING_PAYMENT' || o.fulfillment !== 'IN_STORE')
+            return problem(route, 409, 'invalid-state-transition', 'Transición no permitida')
+          let p = paymentOf(o)
+          if (!p) {
+            p = {
+              id: uuid(),
+              orderId: o.id,
+              status: 'PENDING',
+              deposits: 0,
+              capturedAt: null,
+              version: 1,
+              attempts: [],
+              refunds: [],
+            }
+            payments.push(p)
+            o.paymentId = p.id
+          }
+          const amount = Number(body?.amount)
+          const balance = total(o) - p.deposits
+          if (amount > balance)
+            return problem(route, 400, 'validation-error', 'Datos inválidos', {
+              errors: [
+                {
+                  field: 'amount',
+                  code: 'maxBalance',
+                  message: `No puede pasar del saldo: $${(balance / 100).toFixed(2)}.`,
+                },
+              ],
+            })
+          p.version += 1
+          p.attempts.push({
+            status: 'CAPTURED',
+            amount: money(amount),
+            providerReference: body?.reference,
+            method: body?.method ?? null,
+            failureCode: null,
+            registeredBy: STAFF_ID,
+            createdAt: NOW,
+          })
+          if (amount < balance) {
+            p.deposits += amount
+            return json(route, 201, orderDto(o, true))
+          }
+          p.status = 'CAPTURED'
+          p.capturedAt = NOW
+          const response = orderDto(o, true)
+          o.paidAt = NOW
+          transition(o, 'PAID', null, false)
+          return json(route, 201, response)
         }
         case 'retry-fulfillment':
           if (o.status !== 'AWAITING_MANUAL_FULFILLMENT')

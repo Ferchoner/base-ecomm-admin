@@ -1,5 +1,6 @@
 import type { StatusStyle } from '~/components/StatusBadge.vue'
-import type { WorkOrderStatus } from './types'
+import type { Money } from '~/shared/api/types'
+import type { LinkedSale, WorkOrder, WorkOrderStatus } from './types'
 
 /** API_SPEC §25.1, §25.6. */
 export const WORK_ORDER_STATUS: Record<WorkOrderStatus, StatusStyle> = {
@@ -42,6 +43,25 @@ export function equipmentLabel(w: {
   equipmentModel: string | null
 }): string {
   return [w.equipmentType, w.equipmentBrand, w.equipmentModel].filter(Boolean).join(' ')
+}
+
+/** Lo que falta por cobrar de una venta ligada: su total menos lo abonado (API_SPEC §25.1, §16.7). */
+export function saleBalance(s: Pick<LinkedSale, 'grandTotal' | 'paidAmount'>): Money {
+  return {
+    amount: s.grandTotal.amount - s.paidAmount.amount,
+    currency: s.grandTotal.currency,
+  }
+}
+
+/** Lo que falta al entregar: las ventas por cobrar y las pagadas que no se han entregado (§25.13). */
+export function deliveryPlan(w: Pick<WorkOrder, 'sales'>): {
+  toPay: LinkedSale[]
+  toHandOver: LinkedSale[]
+} {
+  return {
+    toPay: w.sales.filter((s) => s.status === 'PENDING_PAYMENT'),
+    toHandOver: w.sales.filter((s) => s.status === 'PAID'),
+  }
 }
 
 /** Mensaje de `sale-not-linkable` según el estado de la venta (API_SPEC §25.7). */

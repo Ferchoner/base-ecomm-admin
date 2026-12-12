@@ -48,6 +48,8 @@ export interface LinkableSale {
   status: string
   channel: 'ONLINE' | 'STORE'
   total: number
+  /** Lo abonado mientras espera su pago (API_SPEC §16.7). */
+  deposits?: number
 }
 
 export interface WorkOrderSeed {
@@ -57,12 +59,16 @@ export interface WorkOrderSeed {
   technicianId?: string | null
   blocked?: boolean
   diagnosis?: string | null
+  /** IDs de ventas ya ligadas. */
+  links?: string[]
 }
 
 interface Options {
   workOrders?: WorkOrderSeed[]
   /** Las ventas del mock de ventas, para ligarlas. */
   sales?: () => LinkableSale[]
+  /** Cobra estas ventas en el mock de ventas (§25.13); sin él, el cobro responde 404. */
+  paySales?: (orderIds: string[]) => void
   /** Almacenes propios (sin el mock de ventas). */
   warehouses?: boolean
   /** Staff propio para elegir técnico; `false` deja el del mock de identidad. */
@@ -122,7 +128,10 @@ export async function mockWorkOrdersApi(page: Page, options: Options = {}) {
               },
             ]),
       ],
-      links: [] as Array<{ orderId: string; linkedAt: string }>,
+      links: (s.links ?? []).map((orderId) => ({ orderId, linkedAt: NOW })) as Array<{
+        orderId: string
+        linkedAt: string
+      }>,
     }
     if (s.blocked) {
       blockedData.set(w.id, Object.fromEntries(HIDDEN.map((k) => [k, w[k]])))
@@ -154,19 +163,22 @@ export async function mockWorkOrdersApi(page: Page, options: Options = {}) {
         status: s.status,
         paid,
         grandTotal: money(s.total),
+        paidAmount: money(paid ? s.total : s.status === 'PENDING_PAYMENT' ? (s.deposits ?? 0) : 0),
         placedAt: '2026-10-15T16:05:00.000Z',
         paidAt: paid ? '2026-10-15T16:06:00.000Z' : null,
         linkedBy: ME,
         linkedAt: l.linkedAt,
       }
     })
-    const sum = (f: (s: (typeof linked)[number]) => boolean) =>
-      money(linked.filter(f).reduce((t, s) => t + s.grandTotal.amount, 0))
     return {
       ...rest,
       sales: linked,
-      paidTotal: sum((s) => s.paid),
-      unpaidTotal: sum((s) => !s.paid && !NOT_LINKABLE.includes(s.status)),
+      paidTotal: money(linked.reduce((t, s) => t + s.paidAmount.amount, 0)),
+      unpaidTotal: money(
+        linked
+          .filter((s) => !s.paid && !NOT_LINKABLE.includes(s.status))
+          .reduce((t, s) => t + s.grandTotal.amount - s.paidAmount.amount, 0),
+      ),
     }
   }
   const summary = (w: WorkOrder) => ({
@@ -301,6 +313,18 @@ export async function mockWorkOrdersApi(page: Page, options: Options = {}) {
       if (closed(w)) w.closedAt = NOW
       w.version++
       return json(route, 200, dto(w))
+    }
+    if (seg[1] === 'sales' && seg[2] === 'payment' && method === 'POST') {
+      if (!options.paySales) return problem(route, 404, 'not-found')
+      const pending = w.links
+        .map((l) => sales().find((s) => s.id === l.orderId)!)
+        .filter((s) => s.status === 'PENDING_PAYMENT')
+      if (pending.length === 0)
+        return problem(route, 409, 'invalid-state-transition', { currentStatus: w.status })
+      // La respuesta trae la orden igual; cada venta pasa a pagada en segundo plano (§2.5).
+      const response = dto(w)
+      options.paySales(pending.map((s) => s.id))
+      return json(route, 200, response)
     }
     if (seg[1] === 'sales' && method === 'POST') {
       const sale = sales().find((s) => s.id === body?.orderId)

@@ -9,6 +9,8 @@ export type OrderLine = Schemas['AdminOrderLineDto']
 export type StatusHistoryEntry = Schemas['StatusHistoryEntryDto']
 export type CancelOrderInput = Schemas['CancelOrderDto']
 export type ManualCaptureInput = Schemas['ManualCaptureDto']
+/** Un abono de una venta de mostrador (API_SPEC §16.7, ADR-0174 de base-shop). */
+export type PartialPaymentInput = Schemas['PartialPaymentDto']
 export type RestockInput = Schemas['RestockOrderDto']
 export type RestockReason = RestockInput['reasonCode']
 export type RestockResult = Schemas['RestockDto']

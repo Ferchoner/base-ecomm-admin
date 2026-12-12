@@ -3,11 +3,12 @@ import { notifyProblem, notifySuccess } from '~/shared/api/feedback'
 import { useSessionStore } from '~/shared/auth/session.store'
 import { useConfirm } from '~/shared/ui/use-confirm'
 import { useHandOver, useReorder, useRetryFulfillment } from '../api'
-import { canRun, restockReason } from '../status'
+import { canRun, depositsOf, restockReason, takesPartialPayments } from '../status'
 import type { AdminOrder } from '../types'
 import BlockedDataModal from './BlockedDataModal.vue'
 import CancelOrderModal from './CancelOrderModal.vue'
 import ManualCaptureModal from './ManualCaptureModal.vue'
+import PartialPaymentModal from './PartialPaymentModal.vue'
 import RestockModal from './RestockModal.vue'
 
 /** Acciones de la orden según su estado y los permisos de `GET /v1/me`; la API decide al final. */
@@ -30,6 +31,9 @@ const reason = computed(() => restockReason(props.order))
 
 const showCancel = ref(false)
 const showCapture = ref(false)
+const showPartial = ref(false)
+const canTakePartial = computed(() => canCapture.value && takesPartialPayments(props.order))
+const hasDeposits = computed(() => depositsOf(props.order) !== null)
 const showRestock = ref(false)
 const showBlocked = ref(false)
 
@@ -100,7 +104,15 @@ async function runReorder() {
       v-if="canCapture && canRun('manualCapture', status)"
       icon="i-lucide-banknote"
       @click="showCapture = true"
-      >Registrar pago</UButton
+      >{{ hasDeposits ? 'Cobrar el resto' : 'Registrar pago' }}</UButton
+    >
+    <UButton
+      v-if="canTakePartial"
+      icon="i-lucide-coins"
+      color="neutral"
+      variant="outline"
+      @click="showPartial = true"
+      >Registrar abono</UButton
     >
     <UButton
       v-if="canHandOver"
@@ -150,8 +162,14 @@ async function runReorder() {
       >Cancelar pedido</UButton
     >
 
-    <CancelOrderModal v-model:open="showCancel" :order="order" :can-restock="canRestock" />
+    <CancelOrderModal
+      v-model:open="showCancel"
+      :order="order"
+      :can-restock="canRestock"
+      :can-decide-deposits="canCapture"
+    />
     <ManualCaptureModal v-model:open="showCapture" :order="order" />
+    <PartialPaymentModal v-if="canTakePartial" v-model:open="showPartial" :order="order" />
     <RestockModal v-if="reason" v-model:open="showRestock" :order="order" :reason="reason" />
     <BlockedDataModal v-model:open="showBlocked" :order="order" />
   </div>

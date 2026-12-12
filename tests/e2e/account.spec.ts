@@ -61,3 +61,30 @@ test('sin token, la página de restablecer no muestra el formulario', async ({ p
   await page.goto('/reset-password')
   await expect(page.getByRole('alert')).toContainText('El enlace no es válido')
 })
+
+test('el tema elegido se aplica y se recuerda en este equipo', async ({ page }) => {
+  await mockAuthApi(page, staff([]))
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('ana@example.com')
+  await page.getByLabel('Contraseña').fill('correcta')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible()
+  const html = page.locator('html')
+
+  await page.goto('/cuenta')
+  await page.getByRole('radio', { name: 'Oscuro' }).check()
+  await expect(html).toHaveClass(/\bdark\b/)
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Oscuro' })).toBeChecked()
+  await expect(html).toHaveClass(/\bdark\b/)
+
+  // También desde el menú del usuario, en cualquier pantalla (en el teléfono, dentro de la barra).
+  const toggle = page.getByRole('button', { name: 'Abrir barra lateral' })
+  if (await toggle.isVisible()) await toggle.click()
+  await page.getByRole('button', { name: /^Menú de Ana/ }).click()
+  await page.getByRole('menuitem', { name: 'Tema' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Claro' }).click()
+  await expect(html).not.toHaveClass(/\bdark\b/)
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Claro' })).toBeChecked()
+})

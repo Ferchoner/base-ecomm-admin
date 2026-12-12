@@ -26,6 +26,7 @@ async function logout() {
     <AccountProfile v-if="session.account" :account="session.account" />
     <PreferencesCard />
     <DeviceWarehouseCard v-if="session.can('inventory.read')" />
+    <ThemeCard />
     <PrintPreferencesCard
       v-if="
         session.can('orders.read') || session.can('catalog.read') || session.can('work-orders.read')
